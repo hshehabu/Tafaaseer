@@ -20,10 +20,11 @@ abstract final class AppStrings {
   static const jumpInvalid = 'لا توجد آية بهذا الرقم في هذه السورة';
   static const go = 'انتقال';
   static const cancel = 'إلغاء';
-  static const bookmarks = 'العلامات';
   static const settings = 'الإعدادات';
+  static const openIndex = 'فهرس السور والأجزاء وملاحظاتي';
   static const meccan = 'مكية';
   static const medinan = 'مدنية';
+
   /// "٧ آيات", "٢٨٦ آية": Arabic uses the plural for 3-10.
   static const surahSearchHint = 'ابحث باسم السورة أو رقمها أو مكية/مدنية';
   static const clear = 'مسح';
@@ -48,14 +49,20 @@ abstract final class AppStrings {
   // Tafsir sheet
   static const copy = 'نسخ';
   static const share = 'مشاركة';
-  static const bookmark = 'حفظ علامة';
-  static const removeBookmark = 'إزالة العلامة';
   static const copied = 'تم النسخ';
-  static const bookmarkAdded = 'حُفظت العلامة';
-  static const bookmarkRemoved = 'أُزيلت العلامة';
   static const nextAyah = 'الآية التالية';
   static const myNote = 'ملاحظاتي';
   static const noteHint = 'اكتب ملاحظتك على هذه الآية…';
+  static const addPhoto = 'إضافة صورة';
+  static const takePhoto = 'التقاط صورة';
+  static const fromGallery = 'اختيار من المعرض';
+  static const removePhoto = 'إزالة الصورة';
+  static const photoRemoved = 'أُزيلت الصورة';
+  static const photoFailed = 'تعذّرت إضافة الصورة';
+  static String photoLabel(String n) => 'صورة $n';
+
+  /// "صورة واحدة", "صورتان", "٣ صور", "١١ صورة".
+  static String photoCount(int n) => _counted(n, 'صورة واحدة', 'صورتان', 'صور', 'صورة');
   static const previousAyah = 'الآية السابقة';
   static const isnad = 'السند';
   static const footnote = 'حاشية';
@@ -69,8 +76,27 @@ abstract final class AppStrings {
   static String ayahShort(String surahName, String ayah) => '$surahName $ayah';
   static String commentaryRange(String range) => 'تفسير الآيات $range';
 
-  // Bookmarks
-  static const noBookmarks = 'لا توجد علامات بعد.\nافتح تفسير آية واضغط على أيقونة العلامة لحفظها.';
+  // Notes list (index sheet)
+  static const notesSearchHint = 'ابحث في ملاحظاتك أو باسم السورة';
+  static const noNotesTitle = 'لا توجد ملاحظات بعد';
+  static const noNotesBody =
+      'اضغط مطولاً على أي آية، ثم على أيقونة القلم، واكتب ما يفتح الله به عليك.\nتجتمع ملاحظاتك هنا مرتبة حسب السور.';
+  static const noNoteFound = 'لا توجد ملاحظة تطابق البحث';
+  static String ayahLabel(String n) => 'الآية $n';
+
+  /// "ملاحظة واحدة في سورة واحدة", "٥ ملاحظات في سورتين", "١٢ ملاحظة في ٤ سور".
+  static String notesSummary(int notes, int surahs) =>
+      '${_counted(notes, 'ملاحظة واحدة', 'ملاحظتان', 'ملاحظات', 'ملاحظة')} في '
+      '${_counted(surahs, 'سورة واحدة', 'سورتين', 'سور', 'سورة')}';
+
+  /// Arabic number agreement: 1 and 2 have their own words, 3–10 take the
+  /// plural, 11 and above the singular.
+  static String _counted(int n, String one, String two, String plural, String singular) {
+    if (n == 1) return one;
+    if (n == 2) return two;
+    final digits = String.fromCharCodes(n.toString().codeUnits.map((c) => 0x0660 + c - 0x30));
+    return n <= 10 ? '$digits $plural' : '$digits $singular';
+  }
 
   // Settings
   static const theme = 'المظهر';

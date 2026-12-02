@@ -5,13 +5,15 @@ import '../../../../core/arabic/arabic_text.dart';
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/theme/app_palette.dart';
 import '../../domain/entities/hizb_start.dart';
-import '../pages/reader_page.dart';
 import '../providers/quran_providers.dart';
+import 'open_ayah.dart';
 import 'surah_list.dart';
 
 /// 30 juz, each with its two hizbs (D3).
 class JuzList extends ConsumerWidget {
-  const JuzList({super.key});
+  const JuzList({super.key, required this.onOpen});
+
+  final OpenAyah onOpen;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -31,7 +33,7 @@ class JuzList extends ConsumerWidget {
         final starts = byJuz[juz]!;
         final first = starts.first;
         return InkWell(
-          onTap: () => Navigator.of(context).push(ReaderPage.route(first.ref)),
+          onTap: () => onOpen(first.ref),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
             child: Row(
@@ -55,10 +57,7 @@ class JuzList extends ConsumerWidget {
                 ),
                 for (final h in starts) ...[
                   const SizedBox(width: 8),
-                  ActionChip(
-                    label: Text(AppStrings.hizb(toArabicDigits(h.hizb))),
-                    onPressed: () => Navigator.of(context).push(ReaderPage.route(h.ref)),
-                  ),
+                  ActionChip(label: Text(AppStrings.hizb(toArabicDigits(h.hizb))), onPressed: () => onOpen(h.ref)),
                 ],
               ],
             ),

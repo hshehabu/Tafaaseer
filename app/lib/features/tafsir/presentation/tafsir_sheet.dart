@@ -6,8 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../core/arabic/arabic_text.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/app_palette.dart';
-import '../../bookmarks/presentation/providers/bookmarks_providers.dart';
-import '../../notes/presentation/providers/notes_providers.dart';
+import '../../notes/presentation/providers/note_photos_providers.dart';
 import '../../quran/domain/entities/ayah.dart';
 import '../../quran/presentation/providers/quran_providers.dart';
 import '../../settings/presentation/settings_providers.dart';
@@ -22,7 +21,13 @@ import 'widgets/tafsir_paragraph_view.dart';
 /// point; the reader calls it on long-press (E1, E2). [onAyahChanged] fires when
 /// the reader steps to the next or previous ayah inside the sheet, so the
 /// mushaf page can move its highlight.
-Future<void> showTafsirSheet(BuildContext context, {required Ayah ayah, ValueChanged<Ayah>? onAyahChanged}) {
+/// [showNote] opens on the reader's own note instead of a tafsir (from the notes list).
+Future<void> showTafsirSheet(
+  BuildContext context, {
+  required Ayah ayah,
+  ValueChanged<Ayah>? onAyahChanged,
+  bool showNote = false,
+}) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -32,25 +37,52 @@ Future<void> showTafsirSheet(BuildContext context, {required Ayah ayah, ValueCha
     // HandleSizedSheet does the dragging (text scroll and handle), so the modal's own drag is off.
     enableDrag: false,
     builder: (_) => HandleSizedSheet(
-      builder: (context, scrollController) =>
-          TafsirSheet(initialAyah: ayah, scrollController: scrollController, onAyahChanged: onAyahChanged),
+      builder: (context, scrollController) => TafsirSheet(
+        initialAyah: ayah,
+        scrollController: scrollController,
+        onAyahChanged: onAyahChanged,
+        showNote: showNote,
+      ),
     ),
   );
 }
 
 class TafsirSheet extends ConsumerStatefulWidget {
-  const TafsirSheet({super.key, required this.initialAyah, required this.scrollController, this.onAyahChanged});
+  const TafsirSheet({
+    super.key,
+    required this.initialAyah,
+    required this.scrollController,
+    this.onAyahChanged,
+    this.showNote = false,
+  });
 
   final Ayah initialAyah;
   final ScrollController scrollController;
   final ValueChanged<Ayah>? onAyahChanged;
+  final bool showNote;
 
   @override
   ConsumerState<TafsirSheet> createState() => _TafsirSheetState();
 }
 
-class _TafsirSheetState extends ConsumerState<TafsirSheet> {
+class _TafsirSheetState extends ConsumerState<TafsirSheet> with SingleTickerProviderStateMixin {
   late Ayah _ayah = widget.initialAyah;
+
+  /// Fades the text in after a swipe to another tafsir, so the change is seen.
+  late final AnimationController _fade = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 200),
+    value: 1,
+  );
+
+  /// Horizontal distance dragged so far in the current swipe.
+  double _swipeDx = 0;
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
+  }
 
   /// The tafsir the reader picked; null means "the default" (al-Muyassar).
   /// Kept when stepping to the next ayah, so someone reading al-Tabari stays in al-Tabari.
@@ -58,7 +90,7 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> {
   int? _shownEntryId;
 
   /// The note pill is selected: the sheet shows the reader's own note instead of a tafsir.
-  bool _noteOpen = false;
+  late bool _noteOpen = widget.showNote;
 
   ScrollController get _scroll => widget.scrollController;
 
@@ -85,6 +117,37 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> {
     setState(() => _noteOpen = true);
   }
 
+  /// Moves to the neighbouring tafsir (the note, when there is one, comes
+  /// first, as in the pill row). [forward] is the next pill along.
+  void _swipeTo(AyahTafsirs tafsirs, TafsirEntry current, {required bool forward, required bool hasNotePill}) {
+    final count = tafsirs.entries.length + (hasNotePill ? 1 : 0);
+    final offset = hasNotePill ? 1 : 0;
+    final index = _noteOpen ? 0 : offset + tafsirs.entries.indexWhere((e) => e.id == current.id);
+    final target = index + (forward ? 1 : -1);
+    if (target < 0 || target >= count) return;
+    HapticFeedback.selectionClick();
+    if (hasNotePill && target == 0) {
+      _openNote();
+    } else {
+      _selectSource(tafsirs.entries[target - offset].source.id);
+    }
+    _fade.forward(from: 0.25);
+  }
+
+  /// A horizontal swipe over the sheet switches tafsir. The app is right to
+  /// left, so the next pill sits to the left: pulling the text to the right
+  /// brings in the next one, as when turning a mushaf page.
+  void _onSwipeEnd(DragEndDetails details, AyahTafsirs tafsirs, TafsirEntry current, bool hasNotePill) {
+    final velocity = details.primaryVelocity ?? 0;
+    final dx = _swipeDx;
+    _swipeDx = 0;
+    const minDistance = 56.0;
+    const minVelocity = 350.0;
+    if (dx.abs() < minDistance && velocity.abs() < minVelocity) return;
+    final towardsRight = velocity.abs() >= minVelocity ? velocity > 0 : dx > 0;
+    _swipeTo(tafsirs, current, forward: towardsRight, hasNotePill: hasNotePill);
+  }
+
   Future<void> _step(int delta) async {
     final next = await ref.read(quranRepositoryProvider).getAyahById(_ayah.id + delta);
     if (next == null || !mounted) return;
@@ -92,7 +155,7 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> {
     setState(() {
       _ayah = next;
       // Stay on the note pill only if the next ayah has a note too.
-      _noteOpen = _noteOpen && ref.read(noteProvider(next.ref)) != null;
+      _noteOpen = _noteOpen && ref.read(hasNoteProvider(next.ref));
     });
     widget.onAyahChanged?.call(next);
   }
@@ -142,66 +205,82 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> {
     final paragraphs = documentAsync.value?.paragraphs;
     if (paragraphs != null && !_noteOpen) _restoreScroll(entry.id);
     // The note pill exists while a note has text, or while the reader is writing one.
-    final hasNote = ref.watch(noteProvider(_ayah.ref)) != null;
+    final hasNote = ref.watch(hasNoteProvider(_ayah.ref));
+
+    final hasNotePill = hasNote || _noteOpen;
 
     // Long-press and drag selects part of the tafsir to copy; the header and pills stay plain controls.
-    return SelectionArea(
-      child: CustomScrollView(
-        controller: _scroll,
-        slivers: [
-          PinnedHeaderSliver(
-            child: SelectionContainer.disabled(
-              child: Material(
-                color: Theme.of(context).colorScheme.surfaceContainerLow,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _SheetHeader(
-                      ayah: _ayah,
-                      entry: entry,
-                      hideIsnad: options.hideIsnad,
-                      onPrevious: _ayah.id > 1 ? () => _step(-1) : null,
-                      onNext: _ayah.id < 6236 ? () => _step(1) : null,
-                      onNote: _openNote,
-                    ),
-                    _SourcePills(
-                      entries: tafsirs.entries,
-                      selected: _noteOpen ? null : entry,
-                      hideIsnad: options.hideIsnad,
-                      onSelected: _selectSource,
-                      showNotePill: hasNote || _noteOpen,
-                      noteSelected: _noteOpen,
-                      onNoteSelected: _openNote,
-                    ),
-                    const Divider(height: 1),
-                  ],
+    // A sideways swipe anywhere on the sheet moves to the next or previous tafsir;
+    // the pill row keeps its own sideways scrolling (the inner scrollable wins).
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragStart: (_) => _swipeDx = 0,
+      onHorizontalDragUpdate: (d) => _swipeDx += d.delta.dx,
+      onHorizontalDragEnd: (d) => _onSwipeEnd(d, tafsirs, entry, hasNotePill),
+      child: SelectionArea(
+        child: CustomScrollView(
+          controller: _scroll,
+          slivers: [
+            PinnedHeaderSliver(
+              child: SelectionContainer.disabled(
+                child: Material(
+                  color: Theme.of(context).colorScheme.surfaceContainerLow,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _SheetHeader(
+                        ayah: _ayah,
+                        entry: entry,
+                        hideIsnad: options.hideIsnad,
+                        onPrevious: _ayah.id > 1 ? () => _step(-1) : null,
+                        onNext: _ayah.id < 6236 ? () => _step(1) : null,
+                        onNote: _openNote,
+                      ),
+                      _SourcePills(
+                        entries: tafsirs.entries,
+                        selected: _noteOpen ? null : entry,
+                        hideIsnad: options.hideIsnad,
+                        onSelected: _selectSource,
+                        showNotePill: hasNotePill,
+                        noteSelected: _noteOpen,
+                        onNoteSelected: _openNote,
+                      ),
+                      const Divider(height: 1),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          if (_noteOpen)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: AyahNoteEditor(key: ValueKey(_ayah.ref), ayah: _ayah.ref),
-            )
-          else
-            switch (documentAsync) {
-              AsyncError() => const SliverFillRemaining(
+            if (_noteOpen)
+              SliverFillRemaining(
                 hasScrollBody: false,
-                child: _Message(AppStrings.tafsirLoadFailed),
-              ),
-              _ when paragraphs == null => const SliverToBoxAdapter(child: LinearProgressIndicator(minHeight: 2)),
-              _ => SliverPadding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 48),
-                sliver: SliverList.builder(
-                  itemCount: paragraphs.length,
-                  // Built lazily: al-Qurtubi's longest entry has ~100k characters.
-                  itemBuilder: (context, i) =>
-                      TafsirParagraphView(key: ValueKey('${entry.id}-$i'), paragraph: paragraphs[i], options: options),
+                child: AyahNoteEditor(key: ValueKey(_ayah.ref), ayah: _ayah.ref),
+              )
+            else
+              switch (documentAsync) {
+                AsyncError() => const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _Message(AppStrings.tafsirLoadFailed),
                 ),
-              ),
-            },
-        ],
+                _ when paragraphs == null => const SliverToBoxAdapter(child: LinearProgressIndicator(minHeight: 2)),
+                _ => SliverFadeTransition(
+                  opacity: _fade,
+                  sliver: SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 48),
+                    sliver: SliverList.builder(
+                      itemCount: paragraphs.length,
+                      // Built lazily: al-Qurtubi's longest entry has ~100k characters.
+                      itemBuilder: (context, i) => TafsirParagraphView(
+                        key: ValueKey('${entry.id}-$i'),
+                        paragraph: paragraphs[i],
+                        options: options,
+                      ),
+                    ),
+                  ),
+                ),
+              },
+          ],
+        ),
       ),
     );
   }
@@ -241,10 +320,9 @@ class _SheetHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final surahName = ref.watch(surahsProvider).value?[ayah.surah - 1].nameAr ?? '';
-    final bookmarked = ref.watch(isBookmarkedProvider(ayah.ref));
     final messenger = ScaffoldMessenger.of(context);
 
-    // Compact icons: seven controls share the row, and the ayah title needs the room.
+    // Compact icons: six controls share the row, and the ayah title needs the room.
     return IconButtonTheme(
       data: const IconButtonThemeData(style: ButtonStyle(visualDensity: VisualDensity.compact)),
       child: Padding(
@@ -292,7 +370,7 @@ class _SheetHeader extends ConsumerWidget {
               children: [
                 IconButton(
                   tooltip: AppStrings.myNote,
-                  icon: Icon(ref.watch(noteProvider(ayah.ref)) == null ? Icons.edit_outlined : Icons.edit_note),
+                  icon: Icon(ref.watch(hasNoteProvider(ayah.ref)) ? Icons.edit_note : Icons.edit_outlined),
                   onPressed: onNote,
                 ),
                 IconButton(
@@ -319,21 +397,6 @@ class _SheetHeader extends ConsumerWidget {
                       );
                     },
                   ),
-                ),
-                IconButton(
-                  tooltip: bookmarked ? AppStrings.removeBookmark : AppStrings.bookmark,
-                  isSelected: bookmarked,
-                  icon: const Icon(Icons.bookmark_add_outlined),
-                  selectedIcon: const Icon(Icons.bookmark),
-                  onPressed: () {
-                    final added = ref.read(bookmarksProvider.notifier).toggle(ayah.ref);
-                    messenger.showSnackBar(
-                      SnackBar(
-                        content: Text(added ? AppStrings.bookmarkAdded : AppStrings.bookmarkRemoved),
-                        duration: const Duration(seconds: 2),
-                      ),
-                    );
-                  },
                 ),
               ],
             ),
@@ -380,9 +443,12 @@ class _SourcePillsState extends State<_SourcePills> {
     _shownSelection = selection;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final context = _selectedKey.currentContext;
-      if (context != null && context.mounted) {
-        Scrollable.ensureVisible(context, alignment: 0.5, duration: const Duration(milliseconds: 250));
-      }
+      final pill = context?.findRenderObject();
+      if (context == null || !context.mounted || pill == null) return;
+      // Only the pill row scrolls. Scrollable.ensureVisible would also move the
+      // sheet's own vertical list off its top, and then pulling the text up
+      // scrolls it instead of lifting the sheet.
+      Scrollable.of(context).position.ensureVisible(pill, alignment: 0.5, duration: const Duration(milliseconds: 250));
     });
   }
 

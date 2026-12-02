@@ -8,64 +8,65 @@ import '../../../../core/theme/app_palette.dart';
 import '../../domain/entities/reader_settings.dart';
 import '../settings_providers.dart';
 
-class SettingsPage extends ConsumerWidget {
-  const SettingsPage({super.key});
+/// Reader settings, shown in a sheet over the mushaf so changes (the theme
+/// above all) can be seen on the page while choosing.
+class SettingsView extends ConsumerWidget {
+  const SettingsView({super.key, this.controller});
 
-  static Route<void> route() => MaterialPageRoute(builder: (_) => const SettingsPage());
+  /// The sheet's scroll controller, so dragging the list also moves the sheet.
+  final ScrollController? controller;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
-    final controller = ref.read(settingsProvider.notifier);
+    final settingsController = ref.read(settingsProvider.notifier);
     final theme = Theme.of(context);
 
-    return Scaffold(
-      appBar: AppBar(title: const Text(AppStrings.settings)),
-      body: ListView(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        children: [
-          ListTile(title: Text(AppStrings.theme, style: theme.textTheme.titleSmall)),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: _ThemeOptions(
-              selected: settings.theme,
-              onSelected: (t) => controller.update((c) => c.copyWith(theme: t)),
-            ),
+    return ListView(
+      controller: controller,
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        ListTile(title: Text(AppStrings.theme, style: theme.textTheme.titleSmall)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: _ThemeOptions(
+            selected: settings.theme,
+            onSelected: (t) => settingsController.update((c) => c.copyWith(theme: t)),
           ),
-          const SizedBox(height: 12),
-          _SliderTile(
-            label: AppStrings.tafsirFontSize,
-            value: settings.tafsirFontSize,
-            range: ReaderSettings.tafsirFontRange,
-            display: toArabicDigits(settings.tafsirFontSize.round()),
-            onChanged: (v) => controller.update((c) => c.copyWith(tafsirFontSize: v)),
-          ),
-          _SliderTile(
-            label: AppStrings.tafsirLineHeight,
-            value: settings.tafsirLineHeight,
-            range: ReaderSettings.lineHeightRange,
-            display: toArabicDecimal(settings.tafsirLineHeight, 1),
-            onChanged: (v) => controller.update((c) => c.copyWith(tafsirLineHeight: v)),
-          ),
-          _TafsirPreview(settings: settings),
-          SwitchListTile(
-            title: const Text(AppStrings.showTashkeel),
-            value: settings.showTashkeel,
-            onChanged: (v) => controller.update((c) => c.copyWith(showTashkeel: v)),
-          ),
-          SwitchListTile(
-            title: const Text(AppStrings.hideIsnad),
-            subtitle: const Text(AppStrings.hideIsnadHint),
-            value: settings.hideIsnad,
-            onChanged: (v) => controller.update((c) => c.copyWith(hideIsnad: v)),
-          ),
-          const Divider(height: 32),
-          ListTile(
-            title: Text(AppStrings.sources, style: theme.textTheme.titleSmall),
-            subtitle: const Padding(padding: EdgeInsets.only(top: 8), child: Text(AppStrings.sourcesBody)),
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 12),
+        _SliderTile(
+          label: AppStrings.tafsirFontSize,
+          value: settings.tafsirFontSize,
+          range: ReaderSettings.tafsirFontRange,
+          display: toArabicDigits(settings.tafsirFontSize.round()),
+          onChanged: (v) => settingsController.update((c) => c.copyWith(tafsirFontSize: v)),
+        ),
+        _SliderTile(
+          label: AppStrings.tafsirLineHeight,
+          value: settings.tafsirLineHeight,
+          range: ReaderSettings.lineHeightRange,
+          display: toArabicDecimal(settings.tafsirLineHeight, 1),
+          onChanged: (v) => settingsController.update((c) => c.copyWith(tafsirLineHeight: v)),
+        ),
+        _TafsirPreview(settings: settings),
+        SwitchListTile(
+          title: const Text(AppStrings.showTashkeel),
+          value: settings.showTashkeel,
+          onChanged: (v) => settingsController.update((c) => c.copyWith(showTashkeel: v)),
+        ),
+        SwitchListTile(
+          title: const Text(AppStrings.hideIsnad),
+          subtitle: const Text(AppStrings.hideIsnadHint),
+          value: settings.hideIsnad,
+          onChanged: (v) => settingsController.update((c) => c.copyWith(hideIsnad: v)),
+        ),
+        const Divider(height: 32),
+        ListTile(
+          title: Text(AppStrings.sources, style: theme.textTheme.titleSmall),
+          subtitle: const Padding(padding: EdgeInsets.only(top: 8), child: Text(AppStrings.sourcesBody)),
+        ),
+      ],
     );
   }
 }
@@ -226,9 +227,10 @@ class _TafsirPreview extends StatelessWidget {
     String show(String t) => settings.showTashkeel ? t : stripTashkeel(t);
     final base = TextStyle(
       fontFamily: UiFonts.reading,
+      fontWeight: UiFonts.readingWeight,
       fontSize: settings.tafsirFontSize,
       height: settings.tafsirLineHeight,
-      color: palette.body,
+      color: palette.title,
     );
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),

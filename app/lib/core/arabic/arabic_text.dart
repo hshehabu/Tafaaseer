@@ -10,8 +10,7 @@ String stripTashkeel(String text) => text.replaceAll(_tashkeel, '');
 const _arabicDigits = '٠١٢٣٤٥٦٧٨٩';
 
 /// 255 -> "٢٥٥".
-String toArabicDigits(int number) =>
-    number.toString().split('').map((c) => _arabicDigits[c.codeUnitAt(0) - 48]).join();
+String toArabicDigits(int number) => number.toString().split('').map((c) => _arabicDigits[c.codeUnitAt(0) - 48]).join();
 
 /// 1.9 -> "١٫٩", with the Arabic decimal separator.
 String toArabicDecimal(double value, int fractionDigits) => value
@@ -39,4 +38,25 @@ String foldForSearch(String text) {
     });
   }
   return buffer.toString().trim();
+}
+
+/// Whether [text] reads right to left, judged by its first letter: notes may be
+/// written in Arabic or in a left-to-right script (Latin, Ethiopic...), and
+/// each should be laid out its own way. Text with no letters counts as Arabic.
+bool isRightToLeft(String text) {
+  for (final c in text.runes) {
+    // Digits (Arabic-Indic included) do not decide the direction.
+    final digit = (c >= 0x0660 && c <= 0x0669) || (c >= 0x06F0 && c <= 0x06F9);
+    final arabic =
+        !digit && ((c >= 0x0590 && c <= 0x08FF) || (c >= 0xFB1D && c <= 0xFDFF) || (c >= 0xFE70 && c <= 0xFEFF));
+    if (arabic) return true;
+    final ltrLetter =
+        (c >= 0x41 && c <= 0x5A) ||
+        (c >= 0x61 && c <= 0x7A) ||
+        (c >= 0xC0 && c <= 0x24F) ||
+        (c >= 0x0370 && c <= 0x052F) ||
+        (c >= 0x1200 && c <= 0x139F);
+    if (ltrLetter) return false;
+  }
+  return true;
 }

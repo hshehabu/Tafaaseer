@@ -12,6 +12,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   flutter_riverpod: ^3.5.0
+  image_picker: ^1.2.4
   path: ^1.9.1
   path_provider: ^2.1.6
   share_plus: ^13.3.1
@@ -43,6 +44,8 @@ flutter:
     - family: NotoNaskhArabic
       fonts:
         - asset: assets/fonts/ui/NotoNaskhArabic-Regular.ttf
+        - asset: assets/fonts/ui/NotoNaskhArabic-Medium.ttf
+          weight: 500
         - asset: assets/fonts/ui/NotoNaskhArabic-Bold.ttf
           weight: 700
     - family: Amiri

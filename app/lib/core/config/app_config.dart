@@ -1,3 +1,5 @@
+import 'package:flutter/painting.dart';
+
 /// Build-time constants. Change these, not literals scattered through the code.
 abstract final class ContentDbConfig {
   /// Where the pipeline output is bundled (see ../pipeline/README.md).
@@ -40,6 +42,10 @@ abstract final class UiFonts {
 
   /// Tafsir body text: a plain Naskh for long reading.
   static const reading = 'NotoNaskhArabic';
+
+  /// Medium, not Regular: Regular Naskh looks thin and grey at reading size
+  /// on a phone, and long tafsir is easier to follow in a firmer stroke.
+  static const readingWeight = FontWeight.w500;
 
   /// Tafsir headings and surah titles on the mushaf page.
   static const classical = 'Amiri';

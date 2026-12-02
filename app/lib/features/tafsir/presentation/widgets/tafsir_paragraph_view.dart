@@ -47,9 +47,11 @@ class _TafsirParagraphViewState extends State<TafsirParagraphView> {
     final o = widget.options;
     final base = theme.textTheme.bodyLarge!.copyWith(
       fontFamily: UiFonts.reading,
+      fontWeight: UiFonts.readingWeight,
       fontSize: o.fontSize,
       height: o.lineHeight,
-      color: AppPalette.of(context).body,
+      // The darkest text colour: tafsir is long reading and needs full contrast.
+      color: AppPalette.of(context).title,
     );
     final p = widget.paragraph;
 
@@ -75,7 +77,11 @@ class _TafsirParagraphViewState extends State<TafsirParagraphView> {
         child: Column(
           children: [
             for (final half in p.hemistichs)
-              Text(_display(half), textAlign: TextAlign.center, style: base.copyWith(fontStyle: FontStyle.italic)),
+              Text(
+                _display(half),
+                textAlign: TextAlign.center,
+                style: base.copyWith(fontStyle: FontStyle.italic),
+              ),
           ],
         ),
       ),
@@ -101,7 +107,11 @@ class _TafsirParagraphViewState extends State<TafsirParagraphView> {
       ),
       ParagraphKind.paragraph => Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Text.rich(TextSpan(children: _spans(context, base)), style: base, textAlign: TextAlign.justify),
+        child: Text.rich(
+          TextSpan(children: _spans(context, base)),
+          style: base,
+          textAlign: TextAlign.start,
+        ),
       ),
     };
   }
@@ -123,36 +133,46 @@ class _TafsirParagraphViewState extends State<TafsirParagraphView> {
             fontFamilyFallback: QuranFontConfig.fallback,
             fontWeight: FontWeight.w400,
           );
-          spans.add(TextSpan(
-            style: TextStyle(color: colors.primary, fontWeight: FontWeight.w600),
-            children: [
-              const TextSpan(text: '﴿', style: bracket),
-              TextSpan(text: s.text),
-              const TextSpan(text: '﴾', style: bracket),
-            ],
-          ));
+          spans.add(
+            TextSpan(
+              style: TextStyle(color: colors.primary, fontWeight: FontWeight.w600),
+              children: [
+                const TextSpan(text: '﴿', style: bracket),
+                TextSpan(text: s.text),
+                const TextSpan(text: '﴾', style: bracket),
+              ],
+            ),
+          );
         case SpanKind.reference:
-          spans.add(TextSpan(
-            text: s.text,
-            style: TextStyle(fontSize: base.fontSize! * 0.8, color: colors.onSurfaceVariant),
-          ));
+          spans.add(
+            TextSpan(
+              text: s.text,
+              style: TextStyle(fontSize: base.fontSize! * 0.8, color: colors.onSurfaceVariant),
+            ),
+          );
         case SpanKind.isnad:
           if (widget.options.hideIsnad && !_openedIsnads.contains(i)) {
-            spans.add(WidgetSpan(
-              alignment: PlaceholderAlignment.middle,
-              child: _InlineChip(
-                label: AppStrings.isnad,
-                onTap: () => setState(() => _openedIsnads.add(i)),
+            spans.add(
+              WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: _InlineChip(label: AppStrings.isnad, onTap: () => setState(() => _openedIsnads.add(i))),
               ),
-            ));
+            );
           } else {
-            spans.add(TextSpan(text: _display(s.text), style: TextStyle(color: colors.onSurfaceVariant)));
+            spans.add(
+              TextSpan(
+                text: _display(s.text),
+                style: TextStyle(color: colors.onSurfaceVariant),
+              ),
+            );
           }
         case SpanKind.note:
-          spans.add(WidgetSpan(
-            alignment: PlaceholderAlignment.top,
-            child: _NoteMarker(note: _display(s.text)),
-          ));
+          spans.add(
+            WidgetSpan(
+              alignment: PlaceholderAlignment.top,
+              child: _NoteMarker(note: _display(s.text)),
+            ),
+          );
       }
     }
     return spans;

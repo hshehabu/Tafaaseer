@@ -8,13 +8,15 @@ import '../../../../core/fonts/quran_font_loader.dart';
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/theme/app_palette.dart';
 import '../../domain/entities/surah.dart';
-import '../pages/reader_page.dart';
 import '../providers/quran_providers.dart';
+import 'open_ayah.dart';
 
 /// Surah index (D2): search and the 114 surahs with
 /// their names in calligraphy and the page each starts on.
 class SurahList extends ConsumerStatefulWidget {
-  const SurahList({super.key});
+  const SurahList({super.key, required this.onOpen});
+
+  final OpenAyah onOpen;
 
   @override
   ConsumerState<SurahList> createState() => _SurahListState();
@@ -22,11 +24,31 @@ class SurahList extends ConsumerStatefulWidget {
 
 class _SurahListState extends ConsumerState<SurahList> {
   final _search = TextEditingController();
+  final _scroll = ScrollController();
   String _query = '';
+  bool _revealedLastRead = false;
+
+  /// Opens with the surah being read in view (a third of the way down), not
+  /// always at al-Fatihah. Every row has the prototype's height, so the
+  /// offset follows from the list's total length.
+  void _revealLastRead(int index, int count) {
+    if (_revealedLastRead) return;
+    _revealedLastRead = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final position = _scroll.position;
+      final rowHeight = (position.maxScrollExtent + position.viewportDimension - _bottomPadding) / count;
+      final offset = rowHeight * index - position.viewportDimension / 3;
+      _scroll.jumpTo(offset.clamp(0.0, position.maxScrollExtent));
+    });
+  }
+
+  static const _bottomPadding = 28.0;
 
   @override
   void dispose() {
     _search.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -48,6 +70,9 @@ class _SurahListState extends ConsumerState<SurahList> {
     final shown = surahs.where((s) => _matches(s, query)).toList(growable: false);
     final lastRead = ref.watch(lastPositionProvider)?.surah;
     final searching = query.isNotEmpty;
+    if (!searching && lastRead != null && shown.length == surahs.length && surahs.isNotEmpty) {
+      _revealLastRead(lastRead - 1, surahs.length);
+    }
 
     return Column(
       children: [
@@ -85,12 +110,18 @@ class _SurahListState extends ConsumerState<SurahList> {
           ),
         Expanded(
           child: ListView.builder(
-            padding: const EdgeInsets.only(bottom: 28),
+            controller: _scroll,
+            padding: const EdgeInsets.only(bottom: _bottomPadding),
+            prototypeItem: surahs.isEmpty ? null : _SurahTile(surah: surahs.first, isLastRead: false, onTap: () {}),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             itemCount: shown.length,
             itemBuilder: (context, i) {
               final surah = shown[i];
-              return _SurahTile(surah: surah, isLastRead: surah.id == lastRead);
+              return _SurahTile(
+                surah: surah,
+                isLastRead: surah.id == lastRead,
+                onTap: () => widget.onOpen(AyahRef(surah.id, 1)),
+              );
             },
           ),
         ),
@@ -100,9 +131,10 @@ class _SurahListState extends ConsumerState<SurahList> {
 }
 
 class _SurahTile extends StatelessWidget {
-  const _SurahTile({required this.surah, required this.isLastRead});
+  const _SurahTile({required this.surah, required this.isLastRead, required this.onTap});
 
   final Surah surah;
+  final VoidCallback onTap;
 
   /// The surah of the saved reading position: marked so it is easy to find.
   final bool isLastRead;
@@ -114,7 +146,7 @@ class _SurahTile extends StatelessWidget {
     return Material(
       color: isLastRead ? palette.secondaryNeutral : Colors.transparent,
       child: InkWell(
-        onTap: () => Navigator.of(context).push(ReaderPage.route(AyahRef(surah.id, 1))),
+        onTap: onTap,
         child: Container(
           decoration: BoxDecoration(
             border: BorderDirectional(

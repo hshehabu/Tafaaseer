@@ -16,26 +16,19 @@ import '../../domain/entities/mushaf_page.dart';
 import '../providers/quran_providers.dart';
 import '../widgets/jump_to_ayah_dialog.dart';
 import '../widgets/mushaf_page_view.dart';
+import '../widgets/reader_sheets.dart';
 
-/// The Madani mushaf, page by page (v2). Long-press an ayah to open its tafsir.
+/// The app's one screen: the Madani mushaf, page by page. Long-press an ayah
+/// for its tafsir; the title opens the index (surahs, juz, notes) and the
+/// gear opens settings, both as sheets over the page.
 class ReaderPage extends ConsumerStatefulWidget {
   const ReaderPage({super.key, required this.target, this.highlight = false});
 
   /// The ayah to open at; the reader shows the page it starts on.
   final AyahRef target;
 
-  /// Briefly highlight [target] (after a jump or from a bookmark).
+  /// Briefly highlight [target] (after a jump or from a note).
   final bool highlight;
-
-  static Route<void> route(AyahRef target, {bool highlight = false}) => MaterialPageRoute(
-    builder: (_) => ReaderPage(target: target, highlight: highlight),
-  );
-
-  /// Opens at once, with no slide: used to resume reading when the app starts.
-  static Route<void> resumeRoute(AyahRef target) => PageRouteBuilder(
-    transitionDuration: Duration.zero,
-    pageBuilder: (_, _, _) => ReaderPage(target: target),
-  );
 
   @override
   ConsumerState<ReaderPage> createState() => _ReaderPageState();
@@ -117,7 +110,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
     });
   }
 
-  Future<void> _openTafsir(int ayahId) async {
+  Future<void> _openTafsir(int ayahId, {bool showNote = false}) async {
     _highlightTimer?.cancel();
     // The reader found the long-press: the hint has done its job.
     if (!ref.read(settingsProvider).tafsirHintSeen) {
@@ -129,6 +122,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
     await showTafsirSheet(
       context,
       ayah: ayah,
+      showNote: showNote,
       onAyahChanged: (next) {
         if (!mounted) return;
         setState(() => _highlighted = next.id);
@@ -141,11 +135,29 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
 
   Future<void> _jump() async {
     final target = await showJumpToAyahDialog(context);
-    if (target == null || !mounted) return;
+    if (target != null && mounted) _goTo(target, highlight: true);
+  }
+
+  Future<void> _openIndex() async {
+    final choice = await showIndexSheet(context);
+    if (choice == null || !mounted) return;
+    final ayahId = _goTo(choice.ref, highlight: choice.highlight);
+    // A note picked from the list opens straight on that note.
+    if (choice.openNote && ayahId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openTafsir(ayahId, showNote: true);
+      });
+    }
+  }
+
+  /// Turns to the page of [target], optionally marking the ayah for a moment.
+  /// Returns the ayah's id, or null if there is no such ayah.
+  int? _goTo(AyahRef target, {bool highlight = false}) {
     final location = ref.read(quranRepositoryProvider).locate(target);
-    if (location == null) return;
-    setState(() => _flashHighlight(location.ayahId));
+    if (location == null) return null;
+    if (highlight) setState(() => _flashHighlight(location.ayahId));
     _controller.jumpToPage(location.page - 1);
+    return location.ayahId;
   }
 
   @override
@@ -163,7 +175,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
     final bar = AppBar(
       toolbarHeight: _barHeight,
       titleSpacing: 0,
-      title: _PageTitle(page: page),
+      title: _PageTitle(page: page, onTap: _openIndex),
       actions: [
         IconButton(
           tooltip: AppStrings.jumpToAyah,
@@ -171,71 +183,84 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
           icon: const Icon(Icons.search, size: 22),
           onPressed: _jump,
         ),
+        IconButton(
+          tooltip: AppStrings.settings,
+          visualDensity: VisualDensity.compact,
+          icon: const Icon(Icons.settings_outlined, size: 22),
+          onPressed: () => showSettingsSheet(context),
+        ),
         const SizedBox(width: 4),
       ],
     );
 
     // The bar floats over the page instead of taking space from it, so showing
     // or hiding it never resizes the mushaf text (a tap toggles it, as in Tarteel).
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: palette.brightness == Brightness.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-      child: Scaffold(
-        // The keyboard (jump to ayah) must not shrink the page: that re-lays out
-        // the mushaf at a smaller size behind the dialog.
-        resizeToAvoidBottomInset: false,
-        body: Stack(
-          children: [
-            Padding(
-              // Portrait keeps the bar's space even in focus mode, so the text never moves.
-              // Landscape pages scroll at a fixed height, so focus mode can use that space.
-              padding: EdgeInsets.only(
-                top: _immersive && landscape ? 0 : _topInset + _barHeight,
-                bottom: _immersive && landscape ? 0 : _bottomInset,
-              ),
-              // In a right-to-left app the next page sits to the left, as in a printed mushaf.
-              child: PageView.builder(
-                controller: _controller,
-                physics: const _EasyPageTurnPhysics(),
-                itemCount: MushafConfig.pageCount,
-                onPageChanged: _onPageChanged,
-                itemBuilder: (context, index) => LayoutBuilder(
-                  builder: (context, box) {
-                    final page = _PageFrame(
-                      pageNumber: index + 1,
-                      child: MushafPageView(
+    // Back in focus mode brings the bars back first; otherwise it leaves the app.
+    return PopScope(
+      canPop: !_immersive,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _toggleFocus();
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.brightness == Brightness.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+        child: Scaffold(
+          // The keyboard (jump to ayah) must not shrink the page: that re-lays out
+          // the mushaf at a smaller size behind the dialog.
+          resizeToAvoidBottomInset: false,
+          body: Stack(
+            children: [
+              Padding(
+                // Portrait keeps the bar's space even in focus mode, so the text never moves.
+                // Landscape pages scroll at a fixed height, so focus mode can use that space.
+                padding: EdgeInsets.only(
+                  top: _immersive && landscape ? 0 : _topInset + _barHeight,
+                  bottom: _immersive && landscape ? 0 : _bottomInset,
+                ),
+                // In a right-to-left app the next page sits to the left, as in a printed mushaf.
+                child: PageView.builder(
+                  controller: _controller,
+                  physics: const _EasyPageTurnPhysics(),
+                  itemCount: MushafConfig.pageCount,
+                  onPageChanged: _onPageChanged,
+                  itemBuilder: (context, index) => LayoutBuilder(
+                    builder: (context, box) {
+                      final page = _PageFrame(
                         pageNumber: index + 1,
-                        highlightedAyahId: _highlighted,
-                        onAyahLongPress: _openTafsir,
-                        onTap: _toggleFocus,
-                      ),
-                    );
-                    if (box.maxWidth <= box.maxHeight) return page;
-                    // Landscape: the page takes the full width at a readable size and
-                    // scrolls up and down, instead of shrinking to fit the short height.
-                    return SingleChildScrollView(
-                      child: SizedBox(height: box.maxWidth * _landscapePageAspect, child: page),
-                    );
-                  },
+                        child: MushafPageView(
+                          pageNumber: index + 1,
+                          highlightedAyahId: _highlighted,
+                          onAyahLongPress: _openTafsir,
+                          onTap: _toggleFocus,
+                        ),
+                      );
+                      if (box.maxWidth <= box.maxHeight) return page;
+                      // Landscape: the page takes the full width at a readable size and
+                      // scrolls up and down, instead of shrinking to fit the short height.
+                      return SingleChildScrollView(
+                        child: SizedBox(height: box.maxWidth * _landscapePageAspect, child: page),
+                      );
+                    },
+                  ),
                 ),
               ),
-            ),
-            if (showHint)
-              const PositionedDirectional(start: 16, end: 16, bottom: 24, child: SafeArea(child: _LongPressHint())),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: IgnorePointer(
-                ignoring: _immersive,
-                child: AnimatedSlide(
-                  offset: _immersive ? const Offset(0, -1) : Offset.zero,
-                  duration: animation,
-                  curve: Curves.easeOut,
-                  child: AnimatedOpacity(opacity: _immersive ? 0 : 1, duration: animation, child: bar),
+              if (showHint)
+                const PositionedDirectional(start: 16, end: 16, bottom: 24, child: SafeArea(child: _LongPressHint())),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: IgnorePointer(
+                  ignoring: _immersive,
+                  child: AnimatedSlide(
+                    offset: _immersive ? const Offset(0, -1) : Offset.zero,
+                    duration: animation,
+                    curve: Curves.easeOut,
+                    child: AnimatedOpacity(opacity: _immersive ? 0 : 1, duration: animation, child: bar),
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -246,17 +271,22 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
 const _barHeight = 48.0;
 
 class _PageTitle extends ConsumerWidget {
-  const _PageTitle({required this.page});
+  const _PageTitle({required this.page, required this.onTap});
 
   final MushafPage page;
+
+  /// Opens the index: the title is the way to move around the mushaf.
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final surahs = ref.watch(surahsProvider).value;
     final name = surahs == null ? '' : surahs[page.surah - 1].nameAr;
     final palette = AppPalette.of(context);
-    // One line: the surah name, then the juz and page in small muted text.
-    return Row(
+    // One line: the surah name and a small arrow (it opens the index), then the
+    // juz and page in small muted text.
+    final title = Row(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
       children: [
@@ -268,7 +298,8 @@ class _PageTitle extends ConsumerWidget {
             style: Theme.of(context).appBarTheme.titleTextStyle?.copyWith(fontSize: 17),
           ),
         ),
-        const SizedBox(width: 10),
+        Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: palette.muted),
+        const SizedBox(width: 6),
         Text(
           AppStrings.joinFacts([
             AppStrings.juz(toArabicDigits(page.juz)),
@@ -277,6 +308,15 @@ class _PageTitle extends ConsumerWidget {
           style: TextStyle(fontSize: 12.5, color: palette.muted),
         ),
       ],
+    );
+    return Semantics(
+      button: true,
+      label: AppStrings.openIndex,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppPalette.radius),
+        child: Padding(padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 8, 8), child: title),
+      ),
     );
   }
 }
@@ -299,7 +339,10 @@ class _PageFrame extends StatelessWidget {
     // sit on the right of a spread, so their outer edge is on the right; even
     // pages on the left. The lines move with the page during a swipe.
     final boundOnLeft = pageNumber.isEven;
-    final edge = SizedBox(width: 4, child: CustomPaint(painter: _PageEdgePainter(palette.border.withValues(alpha: 0.5))));
+    final edge = SizedBox(
+      width: 4,
+      child: CustomPaint(painter: _PageEdgePainter(palette.border.withValues(alpha: 0.5))),
+    );
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Row(
