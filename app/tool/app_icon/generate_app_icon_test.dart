@@ -44,23 +44,25 @@ class _Circle extends _Shape {
 /// The open mushaf with the end-of-ayah rosette above it.
 const _shapes = <_Shape>[
   _Stroke([
-    ('M', [256, 352]), ('C', [214, 324, 160, 318, 112, 326]), ('L', [112, 214]), //
-    ('C', [160, 206, 214, 212, 256, 240]), ('Z', []),
+    ('M', [256, 376]), ('C', [214, 348, 160, 342, 112, 350]), ('L', [112, 190]), //
+    ('C', [160, 182, 214, 188, 256, 216]), ('Z', []),
   ], 18, _page),
   _Stroke([
-    ('M', [256, 352]), ('C', [298, 324, 352, 318, 400, 326]), ('L', [400, 214]), //
-    ('C', [352, 206, 298, 212, 256, 240]), ('Z', []),
+    ('M', [256, 376]), ('C', [298, 348, 352, 342, 400, 350]), ('L', [400, 190]), //
+    ('C', [352, 182, 298, 188, 256, 216]), ('Z', []),
   ], 18, _page),
-  _Stroke([('M', [256, 240]), ('L', [256, 352])], 18, _page),
-  _Circle(256, 152, 34, _rosette, strokeWidth: 12),
-  _Circle(256, 104, 8, _rosette), _Circle(256, 200, 8, _rosette),
-  _Circle(208, 152, 8, _rosette), _Circle(304, 152, 8, _rosette),
-  _Circle(290, 118, 6, _rosette), _Circle(222, 118, 6, _rosette),
-  _Circle(290, 186, 6, _rosette), _Circle(222, 186, 6, _rosette),
+  _Stroke([('M', [256, 216]), ('L', [256, 376])], 18, _page),
+  _Circle(256, 124, 32, _rosette, strokeWidth: 12),
+  _Circle(256, 79, 8, _rosette), _Circle(256, 169, 8, _rosette),
+  _Circle(211, 124, 8, _rosette), _Circle(301, 124, 8, _rosette),
+  _Circle(288, 92, 6, _rosette), _Circle(224, 92, 6, _rosette),
+  _Circle(288, 156, 6, _rosette), _Circle(224, 156, 6, _rosette),
 ];
 
-/// The drawing's bounds are y 96..361, centred on y 228.5; the icon centre is 256.
-const _contentOffsetY = 256 - 228.5;
+/// The drawing's bounds are y 71..385, centred on y 228; the icon centre is 256.
+/// The pages are 160 tall to 144 wide each, so the mushaf reads as a book
+/// rather than a flattened strip.
+const _contentOffsetY = 256 - 228.0;
 
 String _hex(Color c) =>
     '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
