@@ -47,6 +47,22 @@ abstract final class UiFonts {
   /// on a phone, and long tafsir is easier to follow in a firmer stroke.
   static const readingWeight = FontWeight.w500;
 
+  /// Notes written in a left-to-right script (English, transliteration): the
+  /// phone's own sans font. Noto Naskh's Latin letters look out of place.
+  static const latin = 'Roboto';
+
+  /// The style of a reader's note, Arabic or not. Arabic letters inside an
+  /// English note still come from the Naskh font.
+  static TextStyle note({required bool rtl, required double fontSize, required Color color}) => rtl
+      ? TextStyle(fontFamily: reading, fontWeight: readingWeight, fontSize: fontSize, height: 1.8, color: color)
+      : TextStyle(
+          fontFamily: latin,
+          fontFamilyFallback: const [reading],
+          fontSize: fontSize,
+          height: 1.45,
+          color: color,
+        );
+
   /// Tafsir headings and surah titles on the mushaf page.
   static const classical = 'Amiri';
 }

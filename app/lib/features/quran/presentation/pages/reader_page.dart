@@ -44,7 +44,8 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
   bool _hintVisible = true;
 
   /// Only the mushaf text: the top bar is hidden (toggled by a tap on the page).
-  bool _immersive = false;
+  /// The app opens this way, so the first thing seen is the page itself.
+  bool _immersive = true;
 
   /// The system bars' insets, kept at the largest seen. In focus mode Android
   /// hides the bars and reports zero insets; keeping the space they had stops
@@ -68,6 +69,11 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
     // The hint covers the bottom lines, so it only stays a few seconds.
     _hintTimer = Timer(const Duration(seconds: 6), () {
       if (mounted) setState(() => _hintVisible = false);
+    });
+    // The system bars go away only after the first frame, which records their
+    // height: the text keeps that space, so showing the bar later never moves it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _immersive) SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     });
   }
 
@@ -111,6 +117,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
   }
 
   Future<void> _openTafsir(int ayahId, {bool showNote = false}) async {
+    HapticFeedback.selectionClick().ignore();
     _highlightTimer?.cancel();
     // The reader found the long-press: the hint has done its job.
     if (!ref.read(settingsProvider).tafsirHintSeen) {
@@ -163,7 +170,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
   @override
   Widget build(BuildContext context) {
     final page = ref.watch(mushafPageProvider(_page));
-    final showHint = _hintVisible && !_immersive && !ref.watch(settingsProvider.select((s) => s.tafsirHintSeen));
+    final showHint = _hintVisible && !ref.watch(settingsProvider.select((s) => s.tafsirHintSeen));
     final palette = AppPalette.of(context);
     final insets = MediaQuery.paddingOf(context);
     final size = MediaQuery.sizeOf(context);
@@ -172,21 +179,26 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
     _bottomInset = math.max(_bottomInset, insets.bottom);
     const animation = Duration(milliseconds: 220);
 
+    // A quiet bar: no border, two slim icons in the muted colour, so the
+    // surah name leads. "Adjust" (theme, text size, diacritics) instead of a gear.
     final bar = AppBar(
       toolbarHeight: _barHeight,
       titleSpacing: 0,
+      shape: const Border(),
       title: _PageTitle(page: page, onTap: _openIndex),
       actions: [
         IconButton(
           tooltip: AppStrings.jumpToAyah,
           visualDensity: VisualDensity.compact,
-          icon: const Icon(Icons.search, size: 22),
+          color: palette.muted,
+          icon: const Icon(Icons.search_rounded, size: 22),
           onPressed: _jump,
         ),
         IconButton(
           tooltip: AppStrings.settings,
           visualDensity: VisualDensity.compact,
-          icon: const Icon(Icons.settings_outlined, size: 22),
+          color: palette.muted,
+          icon: const Icon(Icons.tune_rounded, size: 22),
           onPressed: () => showSettingsSheet(context),
         ),
         const SizedBox(width: 4),

@@ -68,13 +68,7 @@ class _AyahNoteEditorState extends ConsumerState<AyahNoteEditor> {
             maxLines: null,
             keyboardType: TextInputType.multiline,
             textCapitalization: TextCapitalization.sentences,
-            style: TextStyle(
-              fontFamily: UiFonts.reading,
-              fontWeight: UiFonts.readingWeight,
-              fontSize: 17,
-              height: 1.8,
-              color: palette.title,
-            ),
+            style: UiFonts.note(rtl: _rtl, fontSize: 17, color: palette.title),
             decoration: const InputDecoration(hintText: AppStrings.noteHint),
             onChanged: (value) {
               // The first letter decides the direction, so redraw when it may change.

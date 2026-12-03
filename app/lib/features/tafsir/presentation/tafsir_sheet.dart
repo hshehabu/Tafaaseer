@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../core/arabic/arabic_text.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/app_palette.dart';
+import '../../../core/widgets/quran_text.dart';
 import '../../notes/presentation/providers/note_photos_providers.dart';
 import '../../quran/domain/entities/ayah.dart';
 import '../../quran/presentation/providers/quran_providers.dart';
@@ -28,23 +30,89 @@ Future<void> showTafsirSheet(
   ValueChanged<Ayah>? onAyahChanged,
   bool showNote = false,
 }) {
+  // The ayah being explained, shown above the sheet; it follows the reader
+  // stepping to the next or previous ayah inside the sheet.
+  final current = ValueNotifier(ayah);
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    // Light enough that the highlighted ayah stays visible above the sheet.
-    barrierColor: Colors.black.withValues(alpha: 0.12),
+    // HandleSizedSheet draws the sheet's surface itself, so the space above
+    // it is free for the ayah preview.
+    backgroundColor: Colors.transparent,
+    shape: const RoundedRectangleBorder(),
+    elevation: 0,
+    // Dark enough that the ayah card above the sheet stands out from the page.
+    barrierColor: Colors.black.withValues(alpha: 0.3),
     // HandleSizedSheet does the dragging (text scroll and handle), so the modal's own drag is off.
     enableDrag: false,
     builder: (_) => HandleSizedSheet(
+      above: (context) => _AyahPreview(ayah: current),
       builder: (context, scrollController) => TafsirSheet(
         initialAyah: ayah,
         scrollController: scrollController,
-        onAyahChanged: onAyahChanged,
+        onAyahChanged: (next) {
+          current.value = next;
+          onAyahChanged?.call(next);
+        },
         showNote: showNote,
       ),
     ),
-  );
+  ).whenComplete(current.dispose);
+}
+
+/// The ayah above the sheet, so it can be read with its tafsir even when the
+/// sheet covers it on the page. Long ayahs (al-Baqarah 282) scroll inside.
+class _AyahPreview extends StatelessWidget {
+  const _AyahPreview({required this.ayah});
+
+  final ValueListenable<Ayah> ayah;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    // In dark mode the page colour would melt into the dimmed page: the card
+    // takes the raised surface and a stronger edge there.
+    final dark = palette.brightness == Brightness.dark;
+    return Material(
+      color: dark ? palette.secondaryNeutral : palette.canvas,
+      elevation: 2,
+      shadowColor: Colors.black26,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppPalette.sheetRadius),
+        side: BorderSide(color: dark ? palette.secondaryBorder : palette.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ValueListenableBuilder<Ayah>(
+        valueListenable: ayah,
+        // Stepping to another ayah: the card's height eases to the new ayah's
+        // while the old text fades out inside it (clipped to the new size, so it
+        // never props the card up and then lets it snap).
+        builder: (context, value, _) => AnimatedSize(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.bottomCenter,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            layoutBuilder: (current, previous) => Stack(
+              alignment: Alignment.bottomCenter,
+              children: [
+                for (final old in previous) Positioned.fill(child: ClipRect(child: old)),
+                ?current,
+              ],
+            ),
+            child: Scrollbar(
+              key: ValueKey(value.id),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                child: QuranText(value.text, fontSize: 22, textAlign: TextAlign.center, color: palette.mushafInk),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class TafsirSheet extends ConsumerStatefulWidget {
@@ -65,7 +133,7 @@ class TafsirSheet extends ConsumerStatefulWidget {
   ConsumerState<TafsirSheet> createState() => _TafsirSheetState();
 }
 
-class _TafsirSheetState extends ConsumerState<TafsirSheet> with SingleTickerProviderStateMixin {
+class _TafsirSheetState extends ConsumerState<TafsirSheet> with TickerProviderStateMixin {
   late Ayah _ayah = widget.initialAyah;
 
   /// Fades the text in after a swipe to another tafsir, so the change is seen.
@@ -78,9 +146,17 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with SingleTickerProv
   /// Horizontal distance dragged so far in the current swipe.
   double _swipeDx = 0;
 
+  /// How far the tafsir text is shifted sideways: it follows the finger during
+  /// a swipe (so the gesture is obvious), springs back if the swipe is too
+  /// short, and slides in from the side after switching.
+  late final AnimationController _shift = AnimationController.unbounded(vsync: this);
+
+  static const _shiftMotion = Duration(milliseconds: 220);
+
   @override
   void dispose() {
     _fade.dispose();
+    _shift.dispose();
     super.dispose();
   }
 
@@ -124,14 +200,34 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with SingleTickerProv
     final offset = hasNotePill ? 1 : 0;
     final index = _noteOpen ? 0 : offset + tafsirs.entries.indexWhere((e) => e.id == current.id);
     final target = index + (forward ? 1 : -1);
-    if (target < 0 || target >= count) return;
-    HapticFeedback.selectionClick();
+    if (target < 0 || target >= count) {
+      _shift.animateTo(0, duration: _shiftMotion, curve: Curves.easeOut);
+      return;
+    }
+    HapticFeedback.selectionClick().ignore();
+    if (!ref.read(settingsProvider).swipeHintSeen) {
+      ref.read(settingsProvider.notifier).update((s) => s.copyWith(swipeHintSeen: true));
+    }
     if (hasNotePill && target == 0) {
       _openNote();
     } else {
       _selectSource(tafsirs.entries[target - offset].source.id);
     }
+    // The new tafsir comes in from the side the finger was pulling from.
+    _shift.value = forward ? -64 : 64;
+    _shift.animateTo(0, duration: _shiftMotion, curve: Curves.easeOutCubic);
     _fade.forward(from: 0.25);
+  }
+
+  /// The text follows the finger, with resistance past the last tafsir.
+  void _onSwipeUpdate(DragUpdateDetails d, AyahTafsirs tafsirs, TafsirEntry current, bool hasNotePill) {
+    _swipeDx += d.delta.dx;
+    final count = tafsirs.entries.length + (hasNotePill ? 1 : 0);
+    final offset = hasNotePill ? 1 : 0;
+    final index = _noteOpen ? 0 : offset + tafsirs.entries.indexWhere((e) => e.id == current.id);
+    // Pulling right goes forward (right to left reading).
+    final canGo = _swipeDx > 0 ? index < count - 1 : index > 0;
+    _shift.value = _swipeDx * (canGo ? 0.45 : 0.12);
   }
 
   /// A horizontal swipe over the sheet switches tafsir. The app is right to
@@ -143,7 +239,10 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with SingleTickerProv
     _swipeDx = 0;
     const minDistance = 56.0;
     const minVelocity = 350.0;
-    if (dx.abs() < minDistance && velocity.abs() < minVelocity) return;
+    if (dx.abs() < minDistance && velocity.abs() < minVelocity) {
+      _shift.animateTo(0, duration: _shiftMotion, curve: Curves.easeOut);
+      return;
+    }
     final towardsRight = velocity.abs() >= minVelocity ? velocity > 0 : dx > 0;
     _swipeTo(tafsirs, current, forward: towardsRight, hasNotePill: hasNotePill);
   }
@@ -215,8 +314,12 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with SingleTickerProv
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onHorizontalDragStart: (_) => _swipeDx = 0,
-      onHorizontalDragUpdate: (d) => _swipeDx += d.delta.dx,
+      onHorizontalDragUpdate: (d) => _onSwipeUpdate(d, tafsirs, entry, hasNotePill),
       onHorizontalDragEnd: (d) => _onSwipeEnd(d, tafsirs, entry, hasNotePill),
+      onHorizontalDragCancel: () {
+        _swipeDx = 0;
+        _shift.animateTo(0, duration: _shiftMotion, curve: Curves.easeOut);
+      },
       child: SelectionArea(
         child: CustomScrollView(
           controller: _scroll,
@@ -251,10 +354,19 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with SingleTickerProv
                 ),
               ),
             ),
+            if (!ref.watch(settingsProvider.select((s) => s.swipeHintSeen)) && tafsirs.entries.length > 1)
+              SliverToBoxAdapter(
+                child: _SwipeHint(
+                  onDismiss: () => ref.read(settingsProvider.notifier).update((s) => s.copyWith(swipeHintSeen: true)),
+                ),
+              ),
             if (_noteOpen)
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: AyahNoteEditor(key: ValueKey(_ayah.ref), ayah: _ayah.ref),
+                child: _Shifted(
+                  shift: _shift,
+                  child: AyahNoteEditor(key: ValueKey(_ayah.ref), ayah: _ayah.ref),
+                ),
               )
             else
               switch (documentAsync) {
@@ -270,10 +382,10 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with SingleTickerProv
                     sliver: SliverList.builder(
                       itemCount: paragraphs.length,
                       // Built lazily: al-Qurtubi's longest entry has ~100k characters.
-                      itemBuilder: (context, i) => TafsirParagraphView(
+                      itemBuilder: (context, i) => _Shifted(
                         key: ValueKey('${entry.id}-$i'),
-                        paragraph: paragraphs[i],
-                        options: options,
+                        shift: _shift,
+                        child: TafsirParagraphView(paragraph: paragraphs[i], options: options),
                       ),
                     ),
                   ),
@@ -472,11 +584,15 @@ class _SourcePillsState extends State<_SourcePills> {
           if (showNotePill && index == 0) {
             return ChoiceChip(
               key: noteSelected ? _selectedKey : null,
-              avatar: Icon(Icons.edit_note, size: 18, color: palette.primary),
-              label: const Text(AppStrings.myNote),
+              avatar: Icon(Icons.edit_note, size: 18, color: noteSelected ? palette.onPrimary : palette.primary),
+              label: Text(
+                AppStrings.myNote,
+                style: TextStyle(color: noteSelected ? palette.onPrimary : null, fontWeight: FontWeight.w700),
+              ),
               selected: noteSelected,
+              selectedColor: palette.primary,
               showCheckmark: false,
-              side: BorderSide(color: noteSelected ? palette.secondaryBorder : palette.border),
+              side: BorderSide(color: noteSelected ? palette.primary : palette.border),
               onSelected: (_) => widget.onNoteSelected(),
             );
           }
@@ -488,18 +604,30 @@ class _SourcePillsState extends State<_SourcePills> {
             label: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(e.source.shortName),
+                Text(
+                  e.source.shortName,
+                  style: TextStyle(
+                    color: isSelected ? palette.onPrimary : null,
+                    fontWeight: isSelected ? FontWeight.w700 : null,
+                  ),
+                ),
                 const SizedBox(width: 8),
                 // The reading time is a separate, quieter label: "الميسر ١ د", never "الميسر · ١ د".
                 Text(
                   AppStrings.minutes(minutes),
-                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: palette.muted),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                    color: isSelected ? palette.onPrimary.withValues(alpha: 0.8) : palette.muted,
+                  ),
                 ),
               ],
             ),
+            // The tafsir being read is filled, so it stands out at a glance.
             selected: isSelected,
+            selectedColor: palette.primary,
             showCheckmark: false,
-            side: BorderSide(color: isSelected ? palette.secondaryBorder : palette.border),
+            side: BorderSide(color: isSelected ? palette.primary : palette.border),
             onSelected: (_) => widget.onSelected(e.source.id),
           );
         },
@@ -520,4 +648,60 @@ class _Message extends StatelessWidget {
       child: Text(text, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge),
     ),
   );
+}
+
+/// Moves [child] sideways by [shift] pixels, repainting only (no relayout),
+/// so the tafsir text can follow a swipe smoothly.
+class _Shifted extends StatelessWidget {
+  const _Shifted({super.key, required this.shift, required this.child});
+
+  final Animation<double> shift;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: shift,
+    builder: (context, child) => Transform.translate(offset: Offset(shift.value, 0), child: child),
+    child: child,
+  );
+}
+
+/// Shown until the reader swipes between tafsirs once (or closes it).
+class _SwipeHint extends StatelessWidget {
+  const _SwipeHint({required this.onDismiss});
+
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: palette.controlSurface,
+          border: Border.all(color: palette.border),
+          borderRadius: BorderRadius.circular(AppPalette.radius),
+        ),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 4, 4),
+          child: Row(
+            children: [
+              Icon(Icons.swipe_rounded, size: 20, color: palette.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(AppStrings.swipeHint, style: TextStyle(fontSize: 13.5, color: palette.title)),
+              ),
+              IconButton(
+                tooltip: AppStrings.gotIt,
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.close, size: 18, color: palette.muted),
+                onPressed: onDismiss,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

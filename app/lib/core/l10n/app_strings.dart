@@ -12,7 +12,6 @@ abstract final class AppStrings {
   // Home
   static const surahsTab = 'السور';
   static const juzTab = 'الأجزاء';
-  static const continueReading = 'متابعة القراءة';
   static const jumpToAyah = 'الانتقال إلى آية';
   static const jumpSurah = 'رقم السورة';
   static const jumpAyah = 'رقم الآية';
@@ -40,11 +39,9 @@ abstract final class AppStrings {
   static String surahPrefix(String name) => 'سورة $name';
 
   // Reader
-  static String pageInfo({required String page, required String juz, required String hizb}) =>
-      joinFacts(['الصفحة $page', 'الجزء $juz', 'الحزب $hizb']);
-  static String pageNumber(String n) => 'الصفحة $n';
-  static const longPressHint = 'اضغط مطولاً على الآية لعرض تفسيرها';
+  static const longPressHint = 'اضغط مطولاً على آية لعرض تفسيرها، وانقر على الصفحة لإظهار الفهرس والإعدادات';
   static const gotIt = 'حسناً';
+  static const swipeHint = 'اسحب النص يميناً أو يساراً للتنقل بين التفاسير';
 
   // Tafsir sheet
   static const copy = 'نسخ';
@@ -70,7 +67,6 @@ abstract final class AppStrings {
   static const noTafsir = 'لا يوجد تفسير لهذه الآية';
   static const tafsirLoadFailed = 'تعذّر تحميل التفسير';
   static String minutes(String n) => '$n د';
-  static String surahAyah(String surahName, String ayah) => '${surahPrefix(surahName)}، الآية $ayah';
 
   /// Short form for tight headers: "الأنعام ١".
   static String ayahShort(String surahName, String ayah) => '$surahName $ayah';

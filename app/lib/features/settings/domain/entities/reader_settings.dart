@@ -11,6 +11,7 @@ class ReaderSettings {
     this.showTashkeel = true,
     this.hideIsnad = false,
     this.tafsirHintSeen = false,
+    this.swipeHintSeen = false,
   });
 
   static const tafsirFontRange = (min: 14.0, max: 30.0);
@@ -29,6 +30,9 @@ class ReaderSettings {
   /// The one-time "long-press an ayah" hint was dismissed (E1).
   final bool tafsirHintSeen;
 
+  /// The reader has swiped between tafsirs once, so the hint for it is gone.
+  final bool swipeHintSeen;
+
   ReaderSettings copyWith({
     ThemePreference? theme,
     double? tafsirFontSize,
@@ -36,6 +40,7 @@ class ReaderSettings {
     bool? showTashkeel,
     bool? hideIsnad,
     bool? tafsirHintSeen,
+    bool? swipeHintSeen,
   }) => ReaderSettings(
     theme: theme ?? this.theme,
     tafsirFontSize: tafsirFontSize ?? this.tafsirFontSize,
@@ -43,6 +48,7 @@ class ReaderSettings {
     showTashkeel: showTashkeel ?? this.showTashkeel,
     hideIsnad: hideIsnad ?? this.hideIsnad,
     tafsirHintSeen: tafsirHintSeen ?? this.tafsirHintSeen,
+    swipeHintSeen: swipeHintSeen ?? this.swipeHintSeen,
   );
 
   @override
@@ -53,15 +59,10 @@ class ReaderSettings {
       other.tafsirLineHeight == tafsirLineHeight &&
       other.showTashkeel == showTashkeel &&
       other.hideIsnad == hideIsnad &&
-      other.tafsirHintSeen == tafsirHintSeen;
+      other.tafsirHintSeen == tafsirHintSeen &&
+      other.swipeHintSeen == swipeHintSeen;
 
   @override
-  int get hashCode => Object.hash(
-    theme,
-    tafsirFontSize,
-    tafsirLineHeight,
-    showTashkeel,
-    hideIsnad,
-    tafsirHintSeen,
-  );
+  int get hashCode =>
+      Object.hash(theme, tafsirFontSize, tafsirLineHeight, showTashkeel, hideIsnad, tafsirHintSeen, swipeHintSeen);
 }

@@ -234,13 +234,7 @@ class _NoteCard extends ConsumerWidget {
                     textDirection: isRightToLeft(note) ? TextDirection.rtl : TextDirection.ltr,
                     maxLines: 4,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: UiFonts.reading,
-                      fontWeight: UiFonts.readingWeight,
-                      fontSize: 16,
-                      height: 1.7,
-                      color: palette.title,
-                    ),
+                    style: UiFonts.note(rtl: isRightToLeft(note), fontSize: 16, color: palette.title),
                   ),
                 if (photoCount > 0) ...[
                   const SizedBox(height: 6),

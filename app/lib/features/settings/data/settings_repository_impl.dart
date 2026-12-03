@@ -14,6 +14,7 @@ class SettingsRepositoryImpl implements SettingsRepository {
   static const _tashkeel = 'settings.show_tashkeel';
   static const _hideIsnad = 'settings.hide_isnad';
   static const _hintSeen = 'settings.tafsir_hint_seen';
+  static const _swipeHintSeen = 'settings.swipe_hint_seen';
 
   @override
   ReaderSettings load() {
@@ -26,6 +27,7 @@ class SettingsRepositoryImpl implements SettingsRepository {
       showTashkeel: _prefs.getBool(_tashkeel) ?? defaults.showTashkeel,
       hideIsnad: _prefs.getBool(_hideIsnad) ?? defaults.hideIsnad,
       tafsirHintSeen: _prefs.getBool(_hintSeen) ?? defaults.tafsirHintSeen,
+      swipeHintSeen: _prefs.getBool(_swipeHintSeen) ?? defaults.swipeHintSeen,
     );
   }
 
@@ -38,6 +40,7 @@ class SettingsRepositoryImpl implements SettingsRepository {
       _prefs.setBool(_tashkeel, s.showTashkeel),
       _prefs.setBool(_hideIsnad, s.hideIsnad),
       _prefs.setBool(_hintSeen, s.tafsirHintSeen),
+      _prefs.setBool(_swipeHintSeen, s.swipeHintSeen),
     ]);
   }
 }
