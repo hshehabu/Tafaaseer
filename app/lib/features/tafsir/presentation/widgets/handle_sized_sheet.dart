@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_palette.dart';
+import '../../../../core/widgets/sheet_scroll.dart';
 
 /// The tafsir sheet's frame. It behaves like a standard draggable sheet:
 /// scrolling the text up first lifts the sheet to full height, then scrolls
@@ -23,7 +24,9 @@ class HandleSizedSheet extends StatefulWidget {
   State<HandleSizedSheet> createState() => _HandleSizedSheetState();
 }
 
-class _HandleSizedSheetState extends State<HandleSizedSheet> {
+class _HandleSizedSheetState extends State<HandleSizedSheet>
+    with SingleTickerProviderStateMixin
+    implements SheetExtent {
   /// The resting height. Landscape screens are short: at 0.55 only the header
   /// and pills would fit, so the sheet rests higher there and the ayah card
   /// keeps a slim strip above it.
@@ -33,44 +36,70 @@ class _HandleSizedSheetState extends State<HandleSizedSheet> {
   static const _min = 0.25;
   static const _motion = Duration(milliseconds: 220);
 
-  final _sheet = DraggableScrollableController();
+  /// The sheet's height as a share of the space it has.
+  late final AnimationController _size = AnimationController(vsync: this, value: 0.55)..addListener(_closeAtBottom);
+  late final _scroll = SheetScrollController(this);
+  double _available = 1;
   bool _closing = false;
   bool _keyboardOpen = false;
   double _sizeBeforeKeyboard = 0.55;
+  bool _placed = false;
 
   @override
-  void initState() {
-    super.initState();
-    _sheet.addListener(_closeAtBottom);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final screen = MediaQuery.sizeOf(context);
+    final landscape = screen.width > screen.height;
+    if (_placed && landscape == _landscape) return;
+    // Opening, or the phone turned: rest at this orientation's height, unless it is at full height.
+    final resting = !_placed || (_size.value - _half).abs() < 0.02;
+    _landscape = landscape;
+    _placed = true;
+    if (resting) _size.value = _half;
   }
 
   @override
   void dispose() {
-    _sheet
-      ..removeListener(_closeAtBottom)
-      ..dispose();
+    _size.dispose();
+    _scroll.dispose();
     super.dispose();
+  }
+
+  @override
+  bool get isFull => _size.value >= _full;
+
+  @override
+  double dragBy(double delta) {
+    final target = _size.value - delta / _available;
+    _size.value = target.clamp(_min, _full);
+    return target > _full ? (_full - target) * _available : 0;
+  }
+
+  @override
+  void settle(double velocity) => _settle(-velocity);
+
+  @override
+  void hold() {
+    if (!_closing) _size.stop();
   }
 
   /// Pulled all the way down: close the sheet.
   void _closeAtBottom() {
-    if (_closing || !_sheet.isAttached || _sheet.size > _min + 0.01) return;
+    if (_closing || _size.value > _min + 0.01) return;
     _closing = true;
     Navigator.of(context).maybePop();
   }
 
-  void _animateTo(double size) {
-    if (_sheet.isAttached) _sheet.animateTo(size, duration: _motion, curve: Curves.easeOut);
-  }
+  void _animateTo(double size) => _size.animateTo(size, duration: _motion, curve: Curves.easeOut);
 
   /// The keyboard opens to full height and closes back to where the sheet was.
   void _followKeyboard(bool open) {
     if (open == _keyboardOpen) return;
     _keyboardOpen = open;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_sheet.isAttached) return;
+      if (!mounted) return;
       if (open) {
-        _sizeBeforeKeyboard = _sheet.size;
+        _sizeBeforeKeyboard = _size.value;
         _animateTo(_full);
       } else {
         _animateTo(_sizeBeforeKeyboard);
@@ -78,11 +107,10 @@ class _HandleSizedSheetState extends State<HandleSizedSheet> {
     });
   }
 
-  /// Handle released: a flick goes where it points; otherwise the nearest stop.
-  void _onHandleEnd(DragEndDetails details) {
-    if (!_sheet.isAttached) return;
-    final velocity = details.primaryVelocity ?? 0; // positive = downwards
-    final size = _sheet.size;
+  /// Let go: a flick goes where it points; otherwise the nearest stop.
+  /// [velocity] is the finger's, positive downwards.
+  void _settle(double velocity) {
+    final size = _size.value;
     if (velocity < -300) return _animateTo(_full);
     if (velocity > 300) return size < _half + 0.02 ? _animateTo(_min) : _animateTo(_half);
     if (size < (_min + _half) / 2) return _animateTo(_min);
@@ -98,55 +126,50 @@ class _HandleSizedSheetState extends State<HandleSizedSheet> {
 
     return LayoutBuilder(
       builder: (context, box) {
-        _landscape = box.maxWidth > box.maxHeight;
-        final sheet = DraggableScrollableSheet(
-          controller: _sheet,
-          initialChildSize: _half,
-          minChildSize: _min,
-          maxChildSize: _full,
-          snap: true,
-          snapSizes: [_half],
-          // The sheet draws its own surface: the route around it is transparent
-          // so the space above can hold the ayah preview.
-          builder: (context, scrollController) => Material(
-            color: sheetTheme.modalBackgroundColor,
-            shape: sheetTheme.shape,
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onVerticalDragUpdate: (d) {
-                    if (_sheet.isAttached) {
-                      _sheet.jumpTo((_sheet.size - d.delta.dy / box.maxHeight).clamp(_min, _full));
-                    }
-                  },
-                  onVerticalDragEnd: _onHandleEnd,
-                  onTap: () => _animateTo(_sheet.isAttached && _sheet.size < _full ? _full : _half),
-                  child: SizedBox(
-                    height: 28,
-                    width: double.infinity,
-                    child: Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: palette.secondaryBorder,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
+        _available = box.maxHeight;
+        // The sheet draws its own surface: the route around it is transparent
+        // so the space above can hold the ayah preview.
+        final surface = Material(
+          color: sheetTheme.modalBackgroundColor,
+          shape: sheetTheme.shape,
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onVerticalDragStart: (_) => hold(),
+                onVerticalDragUpdate: (d) => dragBy(d.delta.dy),
+                onVerticalDragEnd: (d) => _settle(d.primaryVelocity ?? 0),
+                onTap: () => _animateTo(isFull ? _half : _full),
+                child: SizedBox(
+                  height: 28,
+                  width: double.infinity,
+                  child: Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(color: palette.secondaryBorder, borderRadius: BorderRadius.circular(2)),
                     ),
                   ),
                 ),
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(bottom: keyboard),
-                    child: widget.builder(context, scrollController),
-                  ),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: keyboard),
+                  child: widget.builder(context, _scroll),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
+        );
+        // Only the height changes while dragging; the content is not rebuilt.
+        final sheet = AnimatedBuilder(
+          animation: _size,
+          builder: (context, child) => Align(
+            alignment: Alignment.bottomCenter,
+            child: SizedBox(height: box.maxHeight * _size.value, width: double.infinity, child: child),
+          ),
+          child: surface,
         );
 
         final above = widget.above;
@@ -164,9 +187,9 @@ class _HandleSizedSheetState extends State<HandleSizedSheet> {
               // inside) as the sheet rises, fades out near full height, and
               // comes back as it lowers. No rebuild of the sheet itself.
               AnimatedBuilder(
-                animation: Listenable.merge([_sheet, ?routeAnimation]),
+                animation: Listenable.merge([_size, ?routeAnimation]),
                 builder: (context, child) {
-                  final size = _sheet.isAttached ? _sheet.size : _half;
+                  final size = _size.value;
                   final region = box.maxHeight * (1 - size);
                   final free = region - _aboveGap * 2;
                   // How far the sheet route has come in: 0 closed, 1 open. The route

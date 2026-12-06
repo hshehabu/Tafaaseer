@@ -5,7 +5,6 @@ import 'package:tafaseer/features/quran/data/datasources/quran_local_data_source
 import 'package:tafaseer/features/quran/data/repositories/quran_repository_impl.dart';
 import 'package:tafaseer/features/quran/domain/entities/mushaf_page.dart';
 import 'package:tafaseer/features/quran/domain/entities/surah.dart';
-import 'package:tafaseer/features/quran/domain/usecases/resolve_ayah_ref.dart';
 
 import '../helpers/content_db_fixture.dart';
 
@@ -42,14 +41,6 @@ void main() {
   test('hizb starts', () async {
     final hizbs = await repo.getHizbStarts();
     expect(hizbs.map((h) => (h.hizb, h.ref)), [(1, const AyahRef(1, 1)), (2, const AyahRef(3, 1))]);
-  });
-
-  test('ResolveAyahRef checks real surah lengths', () async {
-    final surahs = await repo.getSurahs();
-    const resolve = ResolveAyahRef();
-    expect(resolve('2:9', surahs), const AyahRef(2, 9));
-    expect(resolve('2:10', surahs), isNull);
-    expect(resolve('4:1', surahs), isNull);
   });
 
   group('mushaf pages', () {

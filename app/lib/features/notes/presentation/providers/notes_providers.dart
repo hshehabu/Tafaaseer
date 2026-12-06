@@ -5,9 +5,7 @@ import '../../../../core/storage/preferences_provider.dart';
 import '../../data/notes_repository_impl.dart';
 import '../../domain/repositories/notes_repository.dart';
 
-final notesRepositoryProvider = Provider<NotesRepository>(
-  (ref) => NotesRepositoryImpl(ref.watch(preferencesProvider)),
-);
+final notesRepositoryProvider = Provider<NotesRepository>((ref) => NotesRepositoryImpl(ref.watch(preferencesProvider)));
 
 final notesProvider = NotifierProvider<NotesController, Map<AyahRef, String>>(NotesController.new);
 

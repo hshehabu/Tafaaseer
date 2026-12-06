@@ -37,9 +37,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  double previewOpacity(WidgetTester tester) => tester
-      .widget<Opacity>(find.ancestor(of: find.text('PREVIEW'), matching: find.byType(Opacity)).first)
-      .opacity;
+  double previewOpacity(WidgetTester tester) =>
+      tester.widget<Opacity>(find.ancestor(of: find.text('PREVIEW'), matching: find.byType(Opacity)).first).opacity;
 
   testWidgets('the ayah shows above the sheet, hides at full height and comes back', (tester) async {
     await openSheet(tester, previewText: 'PREVIEW');
@@ -51,12 +50,14 @@ void main() {
 
     // Pulling the text up lifts the sheet to full height: the preview (and its
     // frosted backdrop) is gone, costing nothing.
-    await tester.drag(find.text('line 2'), const Offset(0, -500));
+    await tester.drag(find.text('line 2'), const Offset(0, -220));
     await tester.pumpAndSettle();
     expect(find.text('PREVIEW'), findsNothing);
 
-    // Back down to half height: the preview returns.
-    await tester.drag(find.byType(ListView), const Offset(0, 300));
+    // Back to the top of the text, then down to half height: the preview returns.
+    await tester.drag(find.byType(ListView), const Offset(0, 100));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, 170));
     await tester.pumpAndSettle();
     expect(previewOpacity(tester), greaterThan(0.9));
   });
@@ -90,5 +91,29 @@ void main() {
     await tester.tap(preview);
     await tester.pumpAndSettle();
     expect(find.text('line 0'), findsNothing);
+  });
+
+  testWidgets('text reopened part-way down still lifts the sheet, then scrolls', (tester) async {
+    await openSheet(tester, previewText: 'PREVIEW');
+    final list = find.byType(ListView);
+    final position = tester
+        .state<ScrollableState>(find.descendant(of: list, matching: find.byType(Scrollable)))
+        .position;
+    position.jumpTo(200); // where the reader left off
+    await tester.pumpAndSettle();
+    final top = tester.getTopLeft(list).dy;
+
+    await tester.drag(list, const Offset(0, -80));
+    await tester.pump();
+    expect(tester.getTopLeft(list).dy, lessThan(top - 40));
+    expect(position.pixels, 200, reason: 'the sheet moves, not the text');
+    await tester.fling(list, const Offset(0, -150), 1500);
+    await tester.pumpAndSettle();
+    expect(find.text('PREVIEW'), findsNothing, reason: 'full height');
+
+    final before = position.pixels;
+    await tester.drag(list, const Offset(0, -100));
+    await tester.pumpAndSettle();
+    expect(position.pixels, greaterThan(before));
   });
 }

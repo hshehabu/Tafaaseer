@@ -17,7 +17,8 @@ class TafsirLocalDataSource {
 
   /// One row per tafsir for the ayah. Uses the (ayah_id, tafsir_id) primary
   /// key: an index seek, about 0.1 ms with every join.
-  ResultSet entriesForAyah(int ayahId) => _db.select('''
+  ResultSet entriesForAyah(int ayahId) => _db.select(
+    '''
     SELECT e.id, e.words, e.words_without_isnad, $_sourceColumns,
            f.surah AS first_surah, f.ayah AS first_ayah, l.surah AS last_surah, l.ayah AS last_ayah
     FROM tafsir_ayahs ta
@@ -27,7 +28,9 @@ class TafsirLocalDataSource {
     JOIN ayahs l ON l.id = e.last_ayah_id
     WHERE ta.ayah_id = ?
     ORDER BY t.sort_order
-  ''', [ayahId]);
+  ''',
+    [ayahId],
+  );
 
   /// The compressed body of one entry, or null if the id is unknown.
   Uint8List? body(int entryId) =>

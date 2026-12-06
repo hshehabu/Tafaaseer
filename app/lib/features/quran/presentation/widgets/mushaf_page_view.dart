@@ -40,8 +40,12 @@ class MushafPageView extends ConsumerStatefulWidget {
 class _MushafPageViewState extends ConsumerState<MushafPageView> {
   _PageLayout _layoutFor(MushafPage page, Size size, AppPalette palette, String bismillah, List<Surah> surahs) {
     final key = _LayoutCache.key(page.number, size, palette, bismillah);
-    final layout = _LayoutCache.get(key) ??
-        _LayoutCache.put(key, _PageLayout(page: page, size: size, palette: palette, bismillah: bismillah, surahs: surahs));
+    final layout =
+        _LayoutCache.get(key) ??
+        _LayoutCache.put(
+          key,
+          _PageLayout(page: page, size: size, palette: palette, bismillah: bismillah, surahs: surahs),
+        );
     _prepareNeighbours(page.number, size, palette, bismillah, surahs);
     return layout;
   }
@@ -59,7 +63,10 @@ class _MushafPageViewState extends ConsumerState<MushafPageView> {
       SchedulerBinding.instance.scheduleTask(() {
         if (_LayoutCache.contains(key)) return;
         final page = repository.getPage(n);
-        _LayoutCache.put(key, _PageLayout(page: page, size: size, palette: palette, bismillah: bismillah, surahs: surahs));
+        _LayoutCache.put(
+          key,
+          _PageLayout(page: page, size: size, palette: palette, bismillah: bismillah, surahs: surahs),
+        );
       }, Priority.idle);
     }
   }
@@ -86,10 +93,7 @@ class _MushafPageViewState extends ConsumerState<MushafPageView> {
               Feedback.forLongPress(context);
               widget.onAyahLongPress(ayahId);
             },
-            child: CustomPaint(
-              size: box.biggest,
-              painter: _PagePainter(layout, widget.highlightedAyahId),
-            ),
+            child: CustomPaint(size: box.biggest, painter: _PagePainter(layout, widget.highlightedAyahId)),
           ),
         );
       },
@@ -157,8 +161,11 @@ class _PageLayout {
     color: palette.mushafInk,
   );
 
-  TextPainter _painter(String text, TextStyle style) =>
-      TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.rtl, maxLines: 1)..layout();
+  TextPainter _painter(String text, TextStyle style) => TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: TextDirection.rtl,
+    maxLines: 1,
+  )..layout();
 
   void _build(List<Surah> surahs) {
     lineHeight = size.height / MushafConfig.linesPerPage;
@@ -186,15 +193,17 @@ class _PageLayout {
           labels.add(line.words.map((w) => w.text).join(' '));
         case MushafLineKind.surahTitle:
           final name = line.surah <= surahs.length ? surahs[line.surah - 1].nameAr : '';
-          final title = AppStrings.surahPrefix(name);
+          final title = 'سورة $name';
           decorations.add(QuranFonts.decorations ? _ornateTitle(y, line.surah) : _plainTitle(y, title));
           labels.add(title);
         case MushafLineKind.basmala:
           if (QuranFonts.decorations) {
             // The calligraphic bismillah of the printed mushaf.
-            decorations.add(_Decoration(y, [
-              _fitted('﷽', QuranFontConfig.commonFamily, maxWidth: size.width * 0.5, maxHeight: lineHeight * 0.72),
-            ]));
+            decorations.add(
+              _Decoration(y, [
+                _fitted('﷽', QuranFontConfig.commonFamily, maxWidth: size.width * 0.5, maxHeight: lineHeight * 0.72),
+              ]),
+            );
           } else if (bismillah.isNotEmpty) {
             decorations.add(_Decoration(y, [_painter(bismillah, style)]));
           }
@@ -221,22 +230,18 @@ class _PageLayout {
   }
 
   /// Without the decoration fonts: a simple double frame with the name in Amiri.
-  _Decoration _plainTitle(double y, String title) => _Decoration(
-    y,
-    [
-      _painter(
-        title,
-        TextStyle(
-          fontFamily: UiFonts.classical,
-          fontSize: fontSize * 0.82,
-          fontWeight: FontWeight.w700,
-          height: 1,
-          color: palette.mushafInk,
-        ),
+  _Decoration _plainTitle(double y, String title) => _Decoration(y, [
+    _painter(
+      title,
+      TextStyle(
+        fontFamily: UiFonts.classical,
+        fontSize: fontSize * 0.82,
+        fontWeight: FontWeight.w700,
+        height: 1,
+        color: palette.mushafInk,
       ),
-    ],
-    plainFrame: true,
-  );
+    ),
+  ], plainFrame: true);
 
   /// [text] in [family], as large as fits in [maxWidth] x [maxHeight].
   TextPainter _fitted(
@@ -312,12 +317,14 @@ class _PageLayout {
     for (var i = 0; i < painters.length; i++) {
       final p = painters[i];
       x -= p.width;
-      words.add(_PlacedWord(
-        word: line.words[i],
-        painter: p,
-        rect: Rect.fromLTWH(x, y, p.width, lineHeight),
-        joinRight: i > 0 && line.words[i - 1].ayahId == line.words[i].ayahId ? gap : 0,
-      ));
+      words.add(
+        _PlacedWord(
+          word: line.words[i],
+          painter: p,
+          rect: Rect.fromLTWH(x, y, p.width, lineHeight),
+          joinRight: i > 0 && line.words[i - 1].ayahId == line.words[i].ayahId ? gap : 0,
+        ),
+      );
       x -= gap;
     }
   }

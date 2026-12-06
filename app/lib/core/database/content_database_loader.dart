@@ -18,11 +18,7 @@ import 'content_database.dart';
 /// not count against Android's 25 MB backup quota, and if the OS clears the
 /// cache the next launch simply copies it again.
 class ContentDatabaseLoader {
-  ContentDatabaseLoader({
-    required this.loadAsset,
-    required this.directory,
-    required this.preferences,
-  });
+  ContentDatabaseLoader({required this.loadAsset, required this.directory, required this.preferences});
 
   final Future<ByteData> Function(String assetPath) loadAsset;
   final Future<Directory> Function() directory;

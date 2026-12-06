@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 
 import '../../../../core/arabic/arabic_text.dart';
 import '../../../../core/config/app_config.dart';
@@ -9,6 +12,8 @@ import '../../../../core/theme/app_palette.dart';
 import '../../../../core/widgets/quran_text.dart';
 import '../../../quran/domain/entities/surah.dart';
 import '../../../quran/presentation/providers/quran_providers.dart';
+import '../../domain/note_attachments.dart';
+import '../../domain/note_body.dart';
 import '../providers/note_photos_providers.dart';
 import '../providers/notes_providers.dart';
 
@@ -41,7 +46,8 @@ class _NotesListState extends ConsumerState<NotesList> {
     final texts = ref.watch(notesProvider);
     final photos = ref.watch(notePhotosProvider);
     // A note may be text, photos of a written page, or both.
-    final notes = {for (final ayah in ref.watch(notedAyahsProvider)) ayah: texts[ayah] ?? ''};
+    // Only the writing: photos inside a note are stored as marker lines.
+    final notes = {for (final ayah in ref.watch(notedAyahsProvider)) ayah: notePlainText(texts[ayah])};
     final surahs = ref.watch(surahsProvider).value ?? const <Surah>[];
     final palette = AppPalette.of(context);
 
@@ -50,8 +56,9 @@ class _NotesListState extends ConsumerState<NotesList> {
     final query = foldForSearch(_query.trim());
     bool matches(AyahRef ref, String text) {
       if (query.isEmpty) return true;
-      if (foldForSearch(text).contains(query)) return true;
+      if (foldForSearch(text).toLowerCase().contains(query.toLowerCase())) return true;
       if (ref.surah <= surahs.length && foldForSearch(surahs[ref.surah - 1].nameAr).contains(query)) return true;
+      if (AppStrings.surahName(ref.surah, '').toLowerCase().contains(query.toLowerCase())) return true;
       return int.tryParse(query) == ref.surah;
     }
 
@@ -115,7 +122,7 @@ class _NotesListState extends ConsumerState<NotesList> {
                     for (final MapEntry(key: surah, value: items) in groups.entries) ...[
                       SliverToBoxAdapter(
                         child: _SurahHeader(
-                          name: surah <= surahs.length ? surahs[surah - 1].nameAr : '',
+                          name: surah <= surahs.length ? AppStrings.surahName(surah, surahs[surah - 1].nameAr) : '',
                           count: items.length,
                         ),
                       ),
@@ -124,7 +131,7 @@ class _NotesListState extends ConsumerState<NotesList> {
                         itemBuilder: (context, i) => _NoteCard(
                           ayah: items[i].key,
                           note: items[i].value,
-                          photoCount: photos[items[i].key]?.length ?? 0,
+                          photos: photos[items[i].key] ?? const [],
                           query: query,
                           onTap: () => widget.onOpenNote(items[i].key),
                         ),
@@ -160,7 +167,7 @@ class _SurahHeader extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
             decoration: BoxDecoration(color: palette.secondaryNeutral, borderRadius: BorderRadius.circular(10)),
-            child: Text(toArabicDigits(count), style: TextStyle(fontSize: 12.5, color: palette.muted)),
+            child: Text(AppStrings.n(count), style: TextStyle(fontSize: 12.5, color: palette.muted)),
           ),
           const SizedBox(width: 10),
           Expanded(child: Divider(color: palette.secondaryNeutral, height: 1)),
@@ -176,14 +183,14 @@ class _NoteCard extends ConsumerWidget {
   const _NoteCard({
     required this.ayah,
     required this.note,
-    required this.photoCount,
+    required this.photos,
     required this.query,
     required this.onTap,
   });
 
   final AyahRef ayah;
   final String note;
-  final int photoCount;
+  final List<String> photos;
   final String query;
   final VoidCallback onTap;
 
@@ -191,33 +198,37 @@ class _NoteCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = AppPalette.of(context);
     final ayahText = ref.watch(ayahByRefProvider(ayah)).value?.text;
+    final rtl = isRightToLeft(note);
+    final audio = photos.where(isAudioAttachment).toList();
+    final pictures = [
+      for (final name in photos)
+        if (!isAudioAttachment(name)) name,
+    ];
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      // The rounded outline is the card's shape (clipped); the accent strip on
-      // the start edge is a plain border inside it. A rounded box can't have
-      // sides of different colours.
+      padding: const EdgeInsets.fromLTRB(16, 5, 16, 5),
       child: Material(
         color: palette.controlSurface,
         clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppPalette.radius),
-          side: BorderSide(color: palette.border),
-        ),
+        borderRadius: BorderRadius.circular(AppPalette.cardRadius),
         child: InkWell(
           onTap: onTap,
-          child: Container(
-            decoration: BoxDecoration(
-              border: BorderDirectional(start: BorderSide(color: palette.primary, width: 3)),
-            ),
-            padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 12, 12),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    Text(
-                      AppStrings.ayahLabel(toArabicDigits(ayah.ayah)),
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: palette.primary),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: palette.secondaryNeutral,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        AppStrings.ayahLabel(ayah.ayah),
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: palette.primaryDark),
+                      ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -229,23 +240,20 @@ class _NoteCard extends ConsumerWidget {
                 ),
                 const SizedBox(height: 2),
                 if (note.isNotEmpty)
-                  Text.rich(
-                    _highlighted(note, query, palette),
-                    textDirection: isRightToLeft(note) ? TextDirection.rtl : TextDirection.ltr,
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
-                    style: UiFonts.note(rtl: isRightToLeft(note), fontSize: 16, color: palette.title),
+                  // Full width, so a short English note starts at the left like a long one.
+                  SizedBox(
+                    width: double.infinity,
+                    child: Text.rich(
+                      // No empty lines in the preview: they use up its four lines.
+                      _highlighted(note.replaceAll(RegExp(r'\n\s*\n'), '\n'), query, palette),
+                      textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                      style: UiFonts.note(rtl: rtl, fontSize: 16, color: palette.title),
+                    ),
                   ),
-                if (photoCount > 0) ...[
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Icon(Icons.photo_outlined, size: 16, color: palette.muted),
-                      const SizedBox(width: 4),
-                      Text(AppStrings.photoCount(photoCount), style: TextStyle(fontSize: 13, color: palette.muted)),
-                    ],
-                  ),
-                ],
+                if (pictures.isNotEmpty) ...[const SizedBox(height: 10), _PhotoThumbs(names: pictures)],
+                if (audio.isNotEmpty) ...[const SizedBox(height: 10), _AudioLine(names: audio)],
               ],
             ),
           ),
@@ -255,10 +263,95 @@ class _NoteCard extends ConsumerWidget {
   }
 }
 
+/// "2 recordings, 1:05": how much audio the note has.
+class _AudioLine extends StatelessWidget {
+  const _AudioLine({required this.names});
+
+  final List<String> names;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final total = names.fold(Duration.zero, (sum, name) => sum + (audioLength(name) ?? Duration.zero));
+    return Row(
+      children: [
+        Icon(Icons.graphic_eq_rounded, size: 18, color: palette.primary),
+        const SizedBox(width: 6),
+        Text(
+          AppStrings.joinFacts([
+            AppStrings.audioCount(names.length),
+            if (total > Duration.zero) AppStrings.duration(total),
+          ]),
+          style: TextStyle(fontSize: 13, color: palette.muted),
+        ),
+      ],
+    );
+  }
+}
+
+/// Small square previews of a note's photos; past four, a "+n" tile.
+class _PhotoThumbs extends ConsumerWidget {
+  const _PhotoThumbs({required this.names});
+
+  final List<String> names;
+
+  static const _size = 56.0;
+  static const _max = 4;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = AppPalette.of(context);
+    final dir = ref.watch(notePhotosDirectoryProvider).value;
+    final pixels = (_size * MediaQuery.devicePixelRatioOf(context)).round();
+    final shown = names.take(_max).toList();
+    final more = names.length - shown.length;
+    Widget tile(Widget child) => ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: SizedBox.square(
+        dimension: _size,
+        child: ColoredBox(color: palette.secondaryNeutral, child: child),
+      ),
+    );
+    return Semantics(
+      label: AppStrings.photoCount(names.length),
+      excludeSemantics: true,
+      child: Row(
+        children: [
+          for (var i = 0; i < shown.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            tile(
+              dir == null
+                  ? const SizedBox.shrink()
+                  : Image.file(
+                      File(p.join(dir.path, shown[i])),
+                      fit: BoxFit.cover,
+                      cacheWidth: pixels,
+                      errorBuilder: (_, _, _) => Icon(Icons.broken_image_outlined, size: 18, color: palette.muted),
+                    ),
+            ),
+          ],
+          if (more > 0) ...[
+            const SizedBox(width: 6),
+            tile(
+              Center(
+                child: Text(
+                  '+${AppStrings.n(more)}',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: palette.primaryDark),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 /// [text] with every place it matches [query] (ignoring diacritics and alef
 /// forms, like the search) marked with the highlight colour.
 TextSpan _highlighted(String text, String query, AppPalette palette) {
   if (query.isEmpty) return TextSpan(text: text);
+  query = query.toLowerCase();
   // Fold character by character so positions in the folded text map back.
   final folded = StringBuffer();
   final origin = <int>[];
@@ -269,7 +362,7 @@ TextSpan _highlighted(String text, String query, AppPalette palette) {
       origin.add(i);
     }
   }
-  final hay = folded.toString();
+  final hay = folded.toString().toLowerCase();
   final spans = <InlineSpan>[];
   var cursor = 0;
   var from = 0;

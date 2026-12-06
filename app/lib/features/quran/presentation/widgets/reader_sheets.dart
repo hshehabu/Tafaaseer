@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/arabic/arabic_text.dart';
 import '../../../../core/domain/ayah_ref.dart';
+import '../../../../core/l10n/app_language.dart';
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/theme/app_palette.dart';
+import '../../../../core/widgets/pull_down_to_close.dart';
 import '../../../notes/presentation/providers/note_photos_providers.dart';
 import '../../../notes/presentation/widgets/notes_list.dart';
+import '../../../onboarding/presentation/onboarding_page.dart';
 import '../../../settings/presentation/widgets/settings_view.dart';
 import 'juz_list.dart';
 import 'surah_list.dart';
@@ -17,7 +19,8 @@ typedef IndexChoice = ({AyahRef ref, bool highlight, bool openNote});
 
 /// The index over the mushaf: surahs, juz and the reader's notes in one sheet, so the
 /// app stays on a single screen. Returns the chosen ayah, or null.
-Future<IndexChoice?> showIndexSheet(BuildContext context) {
+/// [initialTab]: 0 surahs, 1 juz, 2 the reader's notes.
+Future<IndexChoice?> showIndexSheet(BuildContext context, {int initialTab = 0}) {
   return showModalBottomSheet<IndexChoice>(
     context: context,
     isScrollControlled: true,
@@ -29,27 +32,48 @@ Future<IndexChoice?> showIndexSheet(BuildContext context) {
       void openNote(AyahRef ref) => Navigator.of(sheetContext).pop((ref: ref, highlight: true, openNote: true));
       return FractionallySizedBox(
         heightFactor: 0.92,
-        child: _PullDownToClose(
+        child: PullDownToClose(
           child: Material(
             type: MaterialType.transparency,
             child: DefaultTabController(
               length: 3,
+              initialIndex: initialTab,
               child: Column(
                 children: [
-                  const TabBar(
-                    tabs: [
-                      Tab(text: AppStrings.surahsTab),
-                      Tab(text: AppStrings.juzTab),
-                      Tab(child: _NotesTabLabel()),
-                    ],
+                  // A soft segmented control, as in the Khatmah app.
+                  Container(
+                    height: 46,
+                    margin: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: AppPalette.of(sheetContext).controlSurface,
+                      borderRadius: BorderRadius.circular(AppPalette.controlRadius + 2),
+                    ),
+                    // The tabs keep their order when the language changes.
+                    child: Directionality(
+                      textDirection: TextDirection.rtl,
+                      child: TabBar(
+                        tabs: [
+                          Tab(text: AppStrings.surahsTab),
+                          Tab(text: AppStrings.juzTab),
+                          const Tab(child: _NotesTabLabel()),
+                        ],
+                      ),
+                    ),
                   ),
                   Expanded(
-                    child: TabBarView(
-                      children: [
-                        SurahList(onOpen: open),
-                        JuzList(onOpen: open),
-                        NotesList(onOpenNote: openNote),
-                      ],
+                    child: Directionality(
+                      textDirection: TextDirection.rtl,
+                      child: TabBarView(
+                        children: [
+                          for (final list in [
+                            SurahList(onOpen: open),
+                            JuzList(onOpen: open),
+                            NotesList(onOpenNote: openNote),
+                          ])
+                            Directionality(textDirection: AppLanguage.current.textDirection, child: list),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -62,52 +86,6 @@ Future<IndexChoice?> showIndexSheet(BuildContext context) {
   );
 }
 
-/// Closes the sheet when a list inside is already at its top and the reader
-/// keeps pulling down, the way a sheet is expected to go away. The sheet's own
-/// drag only works on its handle: the lists take every other drag.
-class _PullDownToClose extends StatefulWidget {
-  const _PullDownToClose({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_PullDownToClose> createState() => _PullDownToCloseState();
-}
-
-class _PullDownToCloseState extends State<_PullDownToClose> {
-  /// How far past the top the finger must pull before the sheet closes.
-  static const _threshold = 56.0;
-  double _pulled = 0;
-  bool _closing = false;
-
-  bool _onScroll(ScrollNotification n) {
-    if (n.metrics.axis != Axis.vertical || _closing) return false;
-    switch (n) {
-      // Android (clamping): pulling at the top reports overscroll.
-      case OverscrollNotification(:final overscroll, :final dragDetails) when dragDetails != null && overscroll < 0:
-        _pulled -= overscroll;
-      // iOS (bouncing): the list itself moves past the top.
-      case ScrollUpdateNotification(:final dragDetails) when dragDetails != null && n.metrics.pixels < 0:
-        _pulled = -n.metrics.pixels;
-      case ScrollEndNotification():
-        _pulled = 0;
-      case ScrollStartNotification():
-        _pulled = 0;
-      default:
-        break;
-    }
-    if (_pulled > _threshold) {
-      _closing = true;
-      Navigator.of(context).maybePop();
-    }
-    return false;
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      NotificationListener<ScrollNotification>(onNotification: _onScroll, child: widget.child);
-}
-
 /// "ملاحظاتي ٥": the tab says how many notes there are.
 class _NotesTabLabel extends ConsumerWidget {
   const _NotesTabLabel();
@@ -116,9 +94,10 @@ class _NotesTabLabel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final count = ref.watch(notedAyahsProvider.select((n) => n.length));
     return Row(
+      textDirection: AppLanguage.current.textDirection,
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Text(AppStrings.myNote),
+        Text(AppStrings.myNote),
         if (count > 0) ...[
           const SizedBox(width: 6),
           Container(
@@ -127,7 +106,7 @@ class _NotesTabLabel extends ConsumerWidget {
               color: AppPalette.of(context).secondaryNeutral,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Text(toArabicDigits(count), style: const TextStyle(fontSize: 12)),
+            child: Text(AppStrings.n(count), style: const TextStyle(fontSize: 12)),
           ),
         ],
       ],
@@ -164,7 +143,15 @@ Future<void> showSettingsSheet(BuildContext context) {
               ],
             ),
           ),
-          Expanded(child: SettingsView(controller: controller)),
+          Expanded(
+            child: SettingsView(
+              controller: controller,
+              onShowIntro: () {
+                final navigator = Navigator.of(context)..pop();
+                navigator.push(MaterialPageRoute<void>(builder: (_) => OnboardingPage(onDone: navigator.pop)));
+              },
+            ),
+          ),
         ],
       ),
     ),

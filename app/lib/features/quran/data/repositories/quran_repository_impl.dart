@@ -1,3 +1,5 @@
+import 'package:sqlite3/sqlite3.dart' show Row;
+
 import '../../../../core/arabic/arabic_text.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/domain/ayah_ref.dart';
@@ -5,8 +7,10 @@ import '../../../../core/error/app_exception.dart';
 import '../../domain/entities/ayah.dart';
 import '../../domain/entities/hizb_start.dart';
 import '../../domain/entities/mushaf_page.dart';
+import '../../domain/entities/quran_search.dart';
 import '../../domain/entities/surah.dart';
 import '../../domain/repositories/quran_repository.dart';
+import '../../domain/usecases/search_quran.dart';
 import '../datasources/quran_local_data_source.dart';
 import '../models/quran_row_mappers.dart';
 
@@ -18,6 +22,7 @@ class QuranRepositoryImpl implements QuranRepository {
   // Small, immutable, read constantly: kept for the app's lifetime.
   List<Surah>? _surahs;
   List<HizbStart>? _hizbStarts;
+  List<({int surah, int juz})>? _pageStarts;
   String? _bismillah;
 
   /// The pages around the one on screen, so swiping back and forth costs nothing.
@@ -25,8 +30,7 @@ class QuranRepositoryImpl implements QuranRepository {
   static const _pageCacheSize = 8;
 
   @override
-  Future<List<Surah>> getSurahs() async =>
-      _surahs ??= List.unmodifiable(_source.surahs().map(QuranRowMappers.surah));
+  Future<List<Surah>> getSurahs() async => _surahs ??= List.unmodifiable(_source.surahs().map(QuranRowMappers.surah));
 
   @override
   Future<Ayah?> getAyah(AyahRef ref) async {
@@ -53,9 +57,31 @@ class QuranRepositoryImpl implements QuranRepository {
   }
 
   @override
+  List<({int surah, int juz})> getPageStarts() => _pageStarts ??= List.unmodifiable([
+    for (final row in _source.pageStarts()) (surah: row['surah'] as int, juz: row['juz'] as int),
+  ]);
+
+  @override
   ({int ayahId, int page})? locate(AyahRef ref) {
     final row = _source.ayah(ref.surah, ref.ayah);
     return row == null ? null : (ayahId: row['id'] as int, page: row['page'] as int);
+  }
+
+  @override
+  ({int total, List<AyahHit> hits}) searchAyahs(String query, {required int limit}) {
+    final ids = _source.searchAyahIds(query);
+    return (
+      total: ids.length,
+      hits: [
+        for (final id in ids.take(limit))
+          if (_source.ayahWithSearchText(id) case final row?) _hit(row, query),
+      ],
+    );
+  }
+
+  static AyahHit _hit(Row row, String query) {
+    final matched = matchedWords(row['text_search'] as String, query);
+    return (ayah: QuranRowMappers.ayah(row), words: matched.words, wordCount: matched.wordCount);
   }
 
   @override

@@ -2,6 +2,7 @@ import '../../../../core/domain/ayah_ref.dart';
 import '../entities/ayah.dart';
 import '../entities/hizb_start.dart';
 import '../entities/mushaf_page.dart';
+import '../entities/quran_search.dart';
 import '../entities/surah.dart';
 
 abstract interface class QuranRepository {
@@ -25,8 +26,16 @@ abstract interface class QuranRepository {
   /// while a Future resolves.
   MushafPage getPage(int number);
 
+  /// Surah and juz at the top of every page, page 1 first: what the page
+  /// slider shows. Read once; loading whole pages for it would be wasteful.
+  List<({int surah, int juz})> getPageStarts();
+
   /// Where [ref] is in the mushaf: its id and the page it starts on.
   /// Null when [ref] does not exist. Synchronous, so the reader can open on
   /// the right page in its first frame.
   ({int ayahId, int page})? locate(AyahRef ref);
+
+  /// Ayahs containing [query] (already folded with foldAyahText), in mushaf
+  /// order: the first [limit] and the total. One pass over 6236 short texts.
+  ({int total, List<AyahHit> hits}) searchAyahs(String query, {required int limit});
 }

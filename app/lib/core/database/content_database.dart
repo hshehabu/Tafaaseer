@@ -39,9 +39,7 @@ class ContentDatabase {
   void validate() {
     try {
       if (schemaVersion != ContentDbConfig.schemaVersion) {
-        throw ContentDatabaseException(
-          'schema version $schemaVersion, app expects ${ContentDbConfig.schemaVersion}',
-        );
+        throw ContentDatabaseException('schema version $schemaVersion, app expects ${ContentDbConfig.schemaVersion}');
       }
       final ayahs = _db.select('SELECT count(*) AS n FROM ayahs').first['n'] as int;
       if (ayahs != 6236) throw ContentDatabaseException('database has $ayahs ayahs, expected 6236');

@@ -7,6 +7,8 @@ environment:
   sdk: ^3.12.2
 
 dependencies:
+  audioplayers: ^6.8.1
+  file_picker: ^13.5.0
   flutter:
     sdk: flutter
   flutter_localizations:
@@ -15,9 +17,11 @@ dependencies:
   image_picker: ^1.2.4
   path: ^1.9.1
   path_provider: ^2.1.6
+  record: ^7.2.0
   share_plus: ^13.3.1
   shared_preferences: ^2.5.6
   sqlite3: ^3.5.2
+  wakelock_plus: ^1.8.2
 
 dev_dependencies:
   flutter_test:
@@ -47,6 +51,16 @@ flutter:
         - asset: assets/fonts/ui/NotoNaskhArabic-Medium.ttf
           weight: 500
         - asset: assets/fonts/ui/NotoNaskhArabic-Bold.ttf
+          weight: 700
+    # Latin text (English notes): a clean, soft sans, as in the Khatmah app.
+    - family: PlusJakartaSans
+      fonts:
+        - asset: assets/fonts/ui/PlusJakartaSans-Regular.ttf
+        - asset: assets/fonts/ui/PlusJakartaSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/ui/PlusJakartaSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/ui/PlusJakartaSans-Bold.ttf
           weight: 700
     - family: Amiri
       fonts:

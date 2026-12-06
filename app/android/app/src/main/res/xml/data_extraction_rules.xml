@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and later. Audio in notes stays out of the cloud backup: past
+     25 MB Android backs up nothing at all, the written notes included. Moving
+     to a new phone directly still carries the audio. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="app_flutter/note_audio" />
+    </cloud-backup>
+</data-extraction-rules>

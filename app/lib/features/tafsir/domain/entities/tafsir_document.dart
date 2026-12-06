@@ -29,6 +29,17 @@ class TafsirParagraph {
       .split(RegExp(r'\s*(?:\.\.\.|…)\s*'))
       .where((h) => h.trim().isNotEmpty)
       .toList();
+
+  /// The paragraph's words without footnotes, whatever the reading settings
+  /// hide: what highlights are measured in.
+  String get plain => switch (kind) {
+    ParagraphKind.poem => hemistichs.join('\n'),
+    ParagraphKind.editorNote => spans.map((s) => s.text).join(' '),
+    _ => [
+      for (final s in spans)
+        if (s.kind != SpanKind.note) s.text,
+    ].join(),
+  };
 }
 
 @immutable

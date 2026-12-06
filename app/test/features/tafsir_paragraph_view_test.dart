@@ -18,12 +18,7 @@ void main() {
         child: Material(
           child: TafsirParagraphView(
             paragraph: paragraph,
-            options: TafsirTextOptions(
-              fontSize: 18,
-              lineHeight: 1.8,
-              showTashkeel: showTashkeel,
-              hideIsnad: hideIsnad,
-            ),
+            options: TafsirTextOptions(fontSize: 18, lineHeight: 1.8, showTashkeel: showTashkeel, hideIsnad: hideIsnad),
           ),
         ),
       ),

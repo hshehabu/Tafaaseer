@@ -22,6 +22,20 @@ class QuranLocalDataSource {
 
   Row? ayahById(int id) => _db.select('SELECT $_ayahColumns FROM ayahs WHERE id = ?', [id]).firstOrNull;
 
+  Row? ayahWithSearchText(int id) =>
+      _db.select('SELECT $_ayahColumns, text_search FROM ayahs WHERE id = ?', [id]).firstOrNull;
+
+  /// Ids of the ayahs whose text contains [folded], in mushaf order. A slash
+  /// joins what the mushaf writes as one word ("يا/ايها"): either way of typing it matches.
+  List<int> searchAyahIds(String folded) => [
+    for (final row in _db.select(
+      "SELECT id FROM ayahs WHERE instr(replace(text_search, '/', ' '), ?1) "
+      "OR instr(replace(text_search, '/', ''), ?1) ORDER BY id",
+      [folded],
+    ))
+      row['id'] as int,
+  ];
+
   /// First ayah of every hizb (60 rows).
   ResultSet hizbStarts() => _db.select('''
     SELECT a.hizb, a.juz, a.surah, a.ayah, s.name_ar
@@ -29,6 +43,11 @@ class QuranLocalDataSource {
     WHERE a.id IN (SELECT min(id) FROM ayahs GROUP BY hizb)
     ORDER BY a.hizb
   ''');
+
+  /// Surah and juz of the first ayah of every page (604 rows). No ayah of the
+  /// Madani mushaf runs over to the next page.
+  ResultSet pageStarts() =>
+      _db.select('SELECT surah, juz FROM ayahs WHERE id IN (SELECT min(id) FROM ayahs GROUP BY page) ORDER BY page');
 
   /// The lines of one mushaf page, top to bottom.
   ResultSet mushafLines(int page) => _db.select(

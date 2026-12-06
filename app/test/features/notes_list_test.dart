@@ -29,6 +29,9 @@ void main() {
     expect(isRightToLeft('Sewochin smetawi'), isFalse);
     expect(isRightToLeft('  ١٢ - Musa'), isFalse);
     expect(isRightToLeft('ሰላም'), isFalse);
+    // Quoting a word of the ayah first doesn't turn an English note around, nor the reverse.
+    expect(isRightToLeft('فَأُلْقِيَ - tamru sujud endiwerdu'), isFalse);
+    expect(isRightToLeft('Musa هو نبي الله موسى'), isTrue);
     expect(isRightToLeft('...'), isTrue);
   });
 
@@ -73,18 +76,15 @@ void main() {
     expect(find.text('سورة الفاتحة'), findsOneWidget);
     expect(find.text('سورة البقرة'), findsOneWidget);
     // Mushaf order: al-Fatihah's note above al-Baqarah's.
-    expect(
-      tester.getTopLeft(find.text('سورة الفاتحة')).dy,
-      lessThan(tester.getTopLeft(find.text('سورة البقرة')).dy),
-    );
+    expect(tester.getTopLeft(find.text('سورة الفاتحة')).dy, lessThan(tester.getTopLeft(find.text('سورة البقرة')).dy));
 
     // Search ignores diacritics and alef forms.
     await tester.enterText(find.byType(TextField), 'الكرسى');
     await tester.pumpAndSettle();
     expect(find.text('سورة الفاتحة'), findsNothing);
-    expect(find.text(AppStrings.ayahLabel('٢٥٥')), findsOneWidget);
+    expect(find.text(AppStrings.ayahLabel(255)), findsOneWidget);
 
-    await tester.tap(find.text(AppStrings.ayahLabel('٢٥٥')));
+    await tester.tap(find.text(AppStrings.ayahLabel(255)));
     expect(opened, const AyahRef(2, 255));
   });
 }

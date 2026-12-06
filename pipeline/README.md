@@ -108,21 +108,21 @@ It hides 16% of al-Tabari's words, 6–7% of Ibn Kathir's and al-Baghawi's, and 
 
 The layout comes from the V2 Madani print. The app draws it with the single KFGQPC Hafs font, not the 604 per-page V2 fonts (about 100 MB), so line breaks match the print and word shapes are the digital Hafs font's.
 
-## Database format (schema version 2)
+## Database format (schema version 3)
 
 `PRAGMA user_version` holds the schema version, and the `meta` table holds `schema_version`, `body_format_version`, `built_at` and the source credits.
 
 | Table | Rows | Purpose |
 |---|---|---|
 | `surahs` | 114 | `name_ar`, `name_translit`, `revelation` (`meccan` or `medinan`), `ayah_count`, `first_ayah_id` |
-| `ayahs` | 6,236 | `id` 1..6236, `surah`, `ayah`, `text` (KFGQPC Hafs), `text_simple`, `juz`, `hizb`, `rub`, `page`, `sajda` |
+| `ayahs` | 6,236 | `id` 1..6236, `surah`, `ayah`, `text` (KFGQPC Hafs), `text_simple`, `juz`, `hizb`, `rub`, `page`, `sajda`, `text_search` |
 | `tafsirs` | 6 | `slug`, `name_ar`, `short_name_ar` (pill label), `author_ar`, `died_hijri`, `sort_order` (pill order), `is_default` (al-Muyassar) |
 | `tafsir_entries` | ~22,000 | `first_ayah_id`..`last_ayah_id`, `words`, `words_without_isnad`, `body` |
 | `tafsir_ayahs` | 37,416 | maps (`ayah_id`, `tafsir_id`) to `entry_id`; keyed by ayah first, so one lookup returns all six tafsirs |
 | `mushaf_lines` | 9,046 | (`page`, `line`) → `kind` (`ayah`, `surah`, `basmala`), `surah` for title and bismillah lines, `first_word`..`last_word` for ayah lines |
 | `mushaf_words` | 83,665 | `id` in mushaf order, `ayah_id`, `is_end` (the end-of-ayah number), `text` (KFGQPC Hafs) |
 
-Schema 2 added the two `mushaf_` tables. A page loads with two indexed queries, about 0.2 ms:
+Schema 3 added `ayahs.text_search`, what the app's search looks in: the modern spelling, `|`, then the mushaf's own letters, both without diacritics (see `search.py`). Schema 2 added the two `mushaf_` tables. A page loads with two indexed queries, about 0.2 ms:
 
 ```sql
 SELECT line, kind, surah, first_word, last_word FROM mushaf_lines WHERE page = ? ORDER BY line;

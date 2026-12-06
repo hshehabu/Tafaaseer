@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/arabic/arabic_text.dart';
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/theme/app_palette.dart';
 import '../../domain/entities/hizb_start.dart';
@@ -45,11 +44,11 @@ class JuzList extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        AppStrings.juz(toArabicDigits(juz)),
+                        AppStrings.juz(juz),
                         style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: palette.title),
                       ),
                       Text(
-                        '${first.surahName} ${toArabicDigits(first.ref.ayah)}',
+                        '${AppStrings.surahName(first.ref.surah, first.surahName)} ${AppStrings.n(first.ref.ayah)}',
                         style: TextStyle(fontSize: 13, color: palette.muted),
                       ),
                     ],
@@ -57,7 +56,7 @@ class JuzList extends ConsumerWidget {
                 ),
                 for (final h in starts) ...[
                   const SizedBox(width: 8),
-                  ActionChip(label: Text(AppStrings.hizb(toArabicDigits(h.hizb))), onPressed: () => onOpen(h.ref)),
+                  ActionChip(label: Text(AppStrings.hizb(h.hizb)), onPressed: () => onOpen(h.ref)),
                 ],
               ],
             ),

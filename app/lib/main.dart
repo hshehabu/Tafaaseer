@@ -12,9 +12,7 @@ Future<void> main() async {
   FrameStats.start(); // no-op unless built with --dart-define=TAFASEER_PERF=true
 
   // Preferences are tiny and needed for the first frame (theme, font sizes).
-  final preferences = await SharedPreferencesWithCache.create(
-    cacheOptions: const SharedPreferencesWithCacheOptions(),
-  );
+  final preferences = await SharedPreferencesWithCache.create(cacheOptions: const SharedPreferencesWithCacheOptions());
 
   runApp(
     ProviderScope(

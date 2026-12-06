@@ -6,6 +6,7 @@ import '../../core/database/database_providers.dart';
 import '../../core/fonts/quran_font_loader.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/logging/app_log.dart';
+import '../../core/widgets/app_logo.dart';
 
 /// Everything that must be ready before the first real screen:
 /// the content database (copied on first launch) and the Quran font.
@@ -48,8 +49,13 @@ class _StartupProgress extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CircularProgressIndicator(),
-            const SizedBox(height: 24),
+            const AppLogo(size: 96),
+            const SizedBox(height: 28),
+            const SizedBox(
+              width: 120,
+              child: LinearProgressIndicator(minHeight: 3, borderRadius: BorderRadius.all(Radius.circular(2))),
+            ),
+            const SizedBox(height: 20),
             Text(AppStrings.preparing, style: theme.textTheme.titleMedium),
             const SizedBox(height: 4),
             Text(AppStrings.preparingFirstRun, style: theme.textTheme.bodySmall),
@@ -75,6 +81,8 @@ class _StartupError extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              const AppLogo(size: 72),
+              const SizedBox(height: 24),
               Text(AppStrings.startupFailed, style: Theme.of(context).textTheme.titleMedium),
               // The technical reason only in debug builds, where it helps.
               if (kDebugMode) ...[
@@ -82,7 +90,7 @@ class _StartupError extends StatelessWidget {
                 SelectableText('$error', textDirection: TextDirection.ltr, textAlign: TextAlign.center),
               ],
               const SizedBox(height: 24),
-              FilledButton(onPressed: onRetry, child: const Text(AppStrings.retry)),
+              FilledButton(onPressed: onRetry, child: Text(AppStrings.retry)),
             ],
           ),
         ),

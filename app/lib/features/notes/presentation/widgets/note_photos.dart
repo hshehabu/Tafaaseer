@@ -1,164 +1,132 @@
 import 'dart:io';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:path/path.dart' as p;
 
-import '../../../../core/arabic/arabic_text.dart';
 import '../../../../core/domain/ayah_ref.dart';
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/logging/app_log.dart';
 import '../../../../core/theme/app_palette.dart';
 import '../providers/note_photos_providers.dart';
+import 'note_attachment_tile.dart';
 
-/// The photos on one ayah's note as small pills (a thumbnail, "صورة ١" and an
-/// ✕), plus a button to add one. A photo never takes the note's space: it
-/// opens full screen when tapped.
-class NotePhotoStrip extends ConsumerWidget {
-  const NotePhotoStrip({super.key, required this.ayah});
-
-  final AyahRef ayah;
-
-  Future<void> _add(BuildContext context, WidgetRef ref) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    final photos = ref.read(notePhotosProvider.notifier);
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text(AppStrings.takePhoto),
-              onTap: () => Navigator.pop(context, ImageSource.camera),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text(AppStrings.fromGallery),
-              onTap: () => Navigator.pop(context, ImageSource.gallery),
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    );
-    if (source == null) return;
-    try {
-      await photos.pick(ayah, source);
-    } catch (e) {
-      AppLog.error('notes', 'adding a photo failed', e);
-      messenger?.showSnackBar(const SnackBar(content: Text(AppStrings.photoFailed)));
-    }
-  }
-
-  void _remove(BuildContext context, WidgetRef ref, String name, int index) {
-    final photos = ref.read(notePhotosProvider.notifier)..remove(ayah, name);
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger == null) {
-      photos.discard(name).ignore();
-      return;
-    }
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: const Text(AppStrings.photoRemoved),
-          action: SnackBarAction(label: AppStrings.undo, onPressed: () => photos.restore(ayah, name, index)),
-        ),
-      ).closed.then((reason) {
-        // The file goes only once the chance to undo has passed.
-        if (reason != SnackBarClosedReason.action) photos.discard(name).ignore();
-      });
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final names = ref.watch(notePhotosOfProvider(ayah));
-    final dir = ref.watch(notePhotosDirectoryProvider).value;
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        if (dir != null)
-          for (var i = 0; i < names.length; i++)
-            _PhotoPill(
-              key: ValueKey(names[i]),
-              file: File(p.join(dir.path, names[i])),
-              label: AppStrings.photoLabel(toArabicDigits(i + 1)),
-              onOpen: () => _openViewer(context, File(p.join(dir.path, names[i]))),
-              onRemove: () => _remove(context, ref, names[i], i),
-            ),
-        ActionChip(
-          avatar: const Icon(Icons.add_a_photo_outlined, size: 18),
-          label: const Text(AppStrings.addPhoto),
-          onPressed: () => _add(context, ref),
-        ),
-      ],
-    );
+/// Takes a photo or picks one, then adds it to [ayah]'s note. The note editor
+/// places it where the reader was typing.
+Future<void> addNotePhoto(BuildContext context, WidgetRef ref, AyahRef ayah, ImageSource source) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  try {
+    await ref.read(notePhotosProvider.notifier).pick(ayah, source);
+  } catch (e) {
+    AppLog.error('notes', 'adding a photo failed', e);
+    messenger?.showSnackBar(SnackBar(content: Text(AppStrings.photoFailed)));
   }
 }
 
-class _PhotoPill extends StatelessWidget {
-  const _PhotoPill({super.key, required this.file, required this.label, required this.onOpen, required this.onRemove});
+/// A photo inside a note: full width with soft corners, tap to view, ✕ to
+/// remove. A long press lifts it as a small card under the finger, to drop
+/// elsewhere in the note.
+class NotePhotoTile extends StatelessWidget {
+  const NotePhotoTile({
+    super.key,
+    required this.file,
+    required this.onRemove,
+    required this.onDragStart,
+    required this.onDragUpdate,
+    required this.onDragEnd,
+  });
 
   final File file;
-  final String label;
-  final VoidCallback onOpen;
   final VoidCallback onRemove;
+  final VoidCallback onDragStart;
+
+  /// The finger's place on screen.
+  final ValueChanged<Offset> onDragUpdate;
+  final VoidCallback onDragEnd;
+
+  static const _lifted = Size(132, 99);
 
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    // Decoded at pill size: a 1600 px photo costs about 10 MB of memory at full
-    // size, its thumbnail a few KB.
-    final thumbPixels = (28 * MediaQuery.devicePixelRatioOf(context)).round();
-    return Material(
-      color: palette.controlSurface,
-      shape: StadiumBorder(side: BorderSide(color: palette.border)),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onOpen,
-        child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(4, 4, 0, 4),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ClipOval(
-                child: Image.file(
-                  file,
-                  width: 28,
-                  height: 28,
-                  fit: BoxFit.cover,
-                  cacheWidth: thumbPixels,
-                  errorBuilder: (_, _, _) => SizedBox.square(
-                    dimension: 28,
-                    child: Icon(Icons.broken_image_outlined, size: 18, color: palette.muted),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(label, style: TextStyle(fontSize: 14, color: palette.title)),
-              IconButton(
-                tooltip: AppStrings.removePhoto,
-                visualDensity: VisualDensity.compact,
-                iconSize: 18,
-                icon: Icon(Icons.close, color: palette.muted),
-                onPressed: onRemove,
-              ),
-            ],
-          ),
+    // Decoded at the width it is shown, not at the photo's 1600 px.
+    final pixels = (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context)).round();
+    Widget image({double? height}) => Image.file(
+      file,
+      width: double.infinity,
+      height: height,
+      fit: BoxFit.cover,
+      cacheWidth: pixels,
+      errorBuilder: (_, _, _) => SizedBox(
+        height: height ?? 120,
+        child: Center(child: Icon(Icons.broken_image_outlined, color: palette.muted)),
+      ),
+    );
+    final photo = ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: Material(
+        color: palette.secondaryNeutral,
+        child: InkWell(
+          onTap: () => openNotePhoto(context, file),
+          child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 120, maxHeight: 240), child: image()),
         ),
+      ),
+    );
+    return NoteAttachmentTile(
+      liftedSize: _lifted,
+      lifted: image(height: _lifted.height),
+      onDragStart: onDragStart,
+      onDragUpdate: onDragUpdate,
+      onDragEnd: onDragEnd,
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          Semantics(image: true, label: AppStrings.photoInNote, child: photo),
+          PositionedDirectional(
+            top: 8,
+            end: 8,
+            child: _GlassButton(icon: Icons.close_rounded, tooltip: AppStrings.removePhoto, onTap: onRemove),
+          ),
+          const PositionedDirectional(
+            bottom: 8,
+            start: 8,
+            child: IgnorePointer(child: _GlassButton(icon: Icons.open_with_rounded)),
+          ),
+        ],
       ),
     );
   }
 }
 
+/// A small round frosted button over a photo.
+class _GlassButton extends StatelessWidget {
+  const _GlassButton({required this.icon, this.tooltip, this.onTap});
+
+  final IconData icon;
+  final String? tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = ClipOval(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: Material(
+          color: Colors.black.withValues(alpha: 0.32),
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox.square(dimension: 32, child: Icon(icon, size: 18, color: Colors.white)),
+          ),
+        ),
+      ),
+    );
+    return tooltip == null ? button : Tooltip(message: tooltip, child: button);
+  }
+}
+
 /// The photo full screen: pinch to zoom, tap ✕ or Back to close.
-Future<void> _openViewer(BuildContext context, File file) {
+Future<void> openNotePhoto(BuildContext context, File file) {
   return Navigator.of(context).push(
     PageRouteBuilder<void>(
       opaque: false,

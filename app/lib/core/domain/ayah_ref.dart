@@ -10,10 +10,7 @@ class AyahRef {
 
   /// Parses "2:255", "٢:٢٥٥" or "2 255". Returns null for anything else.
   static AyahRef? tryParse(String input) {
-    final western = input.trim().replaceAllMapped(
-      RegExp('[٠-٩]'),
-      (m) => (m[0]!.codeUnitAt(0) - 0x0660).toString(),
-    );
+    final western = input.trim().replaceAllMapped(RegExp('[٠-٩]'), (m) => (m[0]!.codeUnitAt(0) - 0x0660).toString());
     final match = RegExp(r'^(\d{1,3})\s*[:\s/.-]\s*(\d{1,3})$').firstMatch(western);
     if (match == null) return null;
     return AyahRef(int.parse(match[1]!), int.parse(match[2]!));

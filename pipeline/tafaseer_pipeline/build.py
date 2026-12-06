@@ -8,7 +8,7 @@ import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import BODY_FORMAT_VERSION, SCHEMA_VERSION, center, config, loaders, mushaf, quran, sources
+from . import BODY_FORMAT_VERSION, SCHEMA_VERSION, center, config, loaders, mushaf, quran, search, sources
 from .clean import clean_entry
 
 SCHEMA = """
@@ -35,6 +35,7 @@ CREATE TABLE ayahs (
   rub         INTEGER NOT NULL,             -- quarter of a hizb, 1..240
   page        INTEGER NOT NULL,             -- Madani mushaf page, 1..604
   sajda       INTEGER NOT NULL DEFAULT 0,
+  text_search TEXT NOT NULL,                -- folded modern and Uthmani spelling, see search.py
   UNIQUE (surah, ayah)
 );
 CREATE TABLE tafsirs (
@@ -123,8 +124,10 @@ def build(out: Path, only: list[str] | None = None, allow_gaps: bool = False) ->
     con.executescript(SCHEMA)
     con.executemany("INSERT INTO surahs VALUES (?,?,?,?,?,?)",
                     [(s.id, s.name_ar, s.name_translit, s.revelation, s.ayah_count, s.first_ayah_id) for s in surahs])
-    con.executemany("INSERT INTO ayahs VALUES (?,?,?,?,?,?,?,?,?,?)",
-                    [(a.id, a.surah, a.ayah, a.text, a.text_simple, a.juz, a.hizb, a.rub, a.page, int(a.sajda))
+    modern = search.load(sources.center_db())
+    con.executemany("INSERT INTO ayahs VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    [(a.id, a.surah, a.ayah, a.text, a.text_simple, a.juz, a.hizb, a.rub, a.page, int(a.sajda),
+                      search.search_text(modern[a.surah, a.ayah], a.text_simple))
                      for a in ayahs])
 
     report: dict = {"tafsirs": {}}

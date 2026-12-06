@@ -9,6 +9,7 @@ import '../../../../core/domain/ayah_ref.dart';
 import '../../../../core/logging/app_log.dart';
 import '../../../../core/storage/preferences_provider.dart';
 import '../../data/note_photos_repository.dart';
+import '../../domain/note_attachments.dart';
 import 'notes_providers.dart';
 
 /// Photos are scaled down when taken: a page of handwriting stays readable at
@@ -26,6 +27,18 @@ final notePhotosDirectoryProvider = FutureProvider<Directory>((ref) async {
   return Directory(p.join(docs.path, 'note_photos')).create(recursive: true);
 });
 
+/// Whether [file] is in the app's own cache: only such a file may be moved or deleted.
+Future<bool> isTemporaryFile(File file) async => p.isWithin((await getTemporaryDirectory()).path, file.path);
+
+/// Audio has a folder of its own, left out of the phone's cloud backup (see
+/// android/.../xml/data_extraction_rules.xml): Android backs up nothing at all
+/// once an app passes 25 MB, and the written notes must never be lost to that.
+final noteAudioDirectoryProvider = FutureProvider<Directory>((ref) async {
+  final docs = await getApplicationDocumentsDirectory();
+  return Directory(p.join(docs.path, 'note_audio')).create(recursive: true);
+});
+
+/// The photos and audio on each ayah's note, by file name, in the note's order.
 final notePhotosProvider = NotifierProvider<NotePhotosController, Map<AyahRef, List<String>>>(NotePhotosController.new);
 
 class NotePhotosController extends Notifier<Map<AyahRef, List<String>>> {
@@ -36,8 +49,8 @@ class NotePhotosController extends Notifier<Map<AyahRef, List<String>>> {
 
   NotePhotosRepository get _repository => ref.read(notePhotosRepositoryProvider);
 
-  /// Takes or picks a photo for [ayah]'s note. Returns false if none was chosen.
-  Future<bool> pick(AyahRef ayah, ImageSource source) async {
+  /// Takes or picks a photo for [ayah]'s note. Returns its file name, or null if none was chosen.
+  Future<String?> pick(AyahRef ayah, ImageSource source) async {
     await _repository.setPendingAyah(ayah);
     try {
       final file = await _picker.pickImage(
@@ -47,9 +60,8 @@ class NotePhotosController extends Notifier<Map<AyahRef, List<String>>> {
         imageQuality: notePhotoQuality,
         requestFullMetadata: false,
       );
-      if (file == null) return false;
-      await _attach(ayah, file);
-      return true;
+      if (file == null) return null;
+      return await _attach(ayah, file);
     } finally {
       await _repository.setPendingAyah(null);
     }
@@ -73,14 +85,49 @@ class NotePhotosController extends Notifier<Map<AyahRef, List<String>>> {
     }
   }
 
-  Future<void> _attach(AyahRef ayah, XFile file) async {
+  Future<String> _attach(AyahRef ayah, XFile file) async {
     final dir = await ref.read(notePhotosDirectoryProvider.future);
     final name = '${ayah.surah}_${ayah.ayah}_${DateTime.now().microsecondsSinceEpoch}.jpg';
     await file.saveTo(p.join(dir.path, name));
-    _set({
-      ...state,
-      ayah: [...?state[ayah], name],
-    });
+    _add(ayah, name);
+    return name;
+  }
+
+  void _add(AyahRef ayah, String name) => _set({
+    ...state,
+    ayah: [...?state[ayah], name],
+  });
+
+  /// Puts [file] (a recording or a chosen audio file) in [ayah]'s note. It is
+  /// moved when it is the app's own temporary copy; any other file is copied
+  /// and left alone.
+  Future<String> attachAudio(AyahRef ayah, File file, {Duration? length}) async {
+    final dir = await ref.read(noteAudioDirectoryProvider.future);
+    final name = audioFileName(
+      '${ayah.surah}_${ayah.ayah}_${DateTime.now().microsecondsSinceEpoch}',
+      length,
+      p.extension(file.path),
+    );
+    final target = p.join(dir.path, name);
+    if (await isTemporaryFile(file)) {
+      await file.rename(target);
+    } else {
+      await file.copy(target);
+    }
+    _add(ayah, name);
+    return name;
+  }
+
+  /// Puts [ayah]'s photos in the order they appear inside the note (after one
+  /// is dragged). Ignored unless [names] are exactly the photos it has.
+  void setOrder(AyahRef ayah, List<String> names) {
+    final current = state[ayah] ?? const <String>[];
+    if (current.length != names.length || !current.toSet().containsAll(names)) return;
+    var same = true;
+    for (var i = 0; i < names.length && same; i++) {
+      same = current[i] == names[i];
+    }
+    if (!same) _set({...state, ayah: List.unmodifiable(names)});
   }
 
   /// Takes [name] off [ayah]'s note. The file stays until [discard], so the
@@ -102,9 +149,11 @@ class NotePhotosController extends Notifier<Map<AyahRef, List<String>>> {
     _set({...state, ayah: list});
   }
 
-  /// Deletes a removed photo's file for good.
+  /// Deletes a removed attachment's file for good.
   Future<void> discard(String name) async {
-    final dir = await ref.read(notePhotosDirectoryProvider.future);
+    final dir = await ref.read(
+      (isAudioAttachment(name) ? noteAudioDirectoryProvider : notePhotosDirectoryProvider).future,
+    );
     final file = File(p.join(dir.path, name));
     if (await file.exists()) await file.delete();
   }

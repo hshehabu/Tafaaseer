@@ -5,9 +5,11 @@ import '../../../../core/arabic/arabic_text.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/domain/ayah_ref.dart';
 import '../../../../core/fonts/quran_font_loader.dart';
+import '../../../../core/l10n/app_language.dart';
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/theme/app_palette.dart';
 import '../../domain/entities/surah.dart';
+import '../../domain/usecases/search_quran.dart';
 import '../providers/quran_providers.dart';
 import 'open_ayah.dart';
 
@@ -58,15 +60,16 @@ class _SurahListState extends ConsumerState<SurahList> {
     if (int.tryParse(query) case final n?) return s.id == n;
     final kind = s.revelation == Revelation.meccan ? AppStrings.meccan : AppStrings.medinan;
     final name = foldForSearch(s.nameAr);
+    if (SearchQuran.matchesLatin(s, query)) return true;
     return name.contains(query) ||
-        foldForSearch(kind).startsWith(query) ||
+        foldForSearch(kind).toLowerCase().startsWith(query) ||
         name.replaceFirst('ال', '').startsWith(query);
   }
 
   @override
   Widget build(BuildContext context) {
     final surahs = ref.watch(surahsProvider).value ?? const <Surah>[];
-    final query = foldForSearch(_query).replaceFirst(RegExp('^سوره\\s*'), '');
+    final query = foldForSearch(_query).toLowerCase().replaceFirst(RegExp('^سوره\\s*'), '');
     final shown = surahs.where((s) => _matches(s, query)).toList(growable: false);
     final lastRead = ref.watch(lastPositionProvider)?.surah;
     final searching = query.isNotEmpty;
@@ -143,43 +146,49 @@ class _SurahTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final kind = surah.revelation == Revelation.meccan ? AppStrings.meccan : AppStrings.medinan;
-    return Material(
-      color: isLastRead ? palette.secondaryNeutral : Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          decoration: BoxDecoration(
-            border: BorderDirectional(
-              start: BorderSide(color: isLastRead ? palette.primary : Colors.transparent, width: 3),
-              bottom: BorderSide(color: palette.secondaryNeutral),
-            ),
-          ),
-          padding: const EdgeInsetsDirectional.fromSTEB(17, 8, 20, 8),
-          child: Row(
-            children: [
-              NumberTile(number: surah.id),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _SurahName(surah: surah),
-                    Text(
-                      AppStrings.joinFacts([
-                        kind,
-                        AppStrings.ayahCount(surah.ayahCount, toArabicDigits(surah.ayahCount)),
-                      ]),
-                      style: TextStyle(fontSize: 13, color: palette.muted),
-                    ),
-                  ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
+      child: Material(
+        color: isLastRead ? palette.secondaryNeutral : Colors.transparent,
+        borderRadius: BorderRadius.circular(AppPalette.cardRadius),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: [
+                NumberTile(number: surah.id, selected: isLastRead),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (AppLanguage.isEnglish)
+                        Text(
+                          AppStrings.surahName(surah.id, surah.nameAr),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            height: 1.5,
+                            fontWeight: FontWeight.w600,
+                            color: palette.title,
+                          ),
+                        )
+                      else
+                        _SurahName(surah: surah),
+                      Text(
+                        AppStrings.joinFacts([kind, AppStrings.ayahCount(surah.ayahCount)]),
+                        style: TextStyle(fontSize: 13, color: palette.muted),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                AppStrings.pageShort(toArabicDigits(surah.startPage)),
-                style: TextStyle(fontSize: 13, color: palette.muted),
-              ),
-            ],
+                const SizedBox(width: 8),
+                Text(AppStrings.pageShort(surah.startPage), style: TextStyle(fontSize: 13, color: palette.muted)),
+              ],
+            ),
           ),
         ),
       ),
@@ -221,11 +230,12 @@ class _SurahName extends StatelessWidget {
   }
 }
 
-/// The square number tile of the design system (36 x 36, 4.8px corners).
+/// A surah or juz number in a soft square; filled green when [selected].
 class NumberTile extends StatelessWidget {
-  const NumberTile({super.key, required this.number});
+  const NumberTile({super.key, required this.number, this.selected = false});
 
   final int number;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -235,13 +245,16 @@ class NumberTile extends StatelessWidget {
       height: 36,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: palette.secondaryNeutral,
-        border: Border.all(color: palette.secondaryBorder),
-        borderRadius: BorderRadius.circular(AppPalette.radius),
+        color: selected ? Theme.of(context).colorScheme.primary : palette.secondaryNeutral,
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
-        toArabicDigits(number),
-        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: palette.primaryDark),
+        AppStrings.n(number),
+        style: TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
+          color: selected ? Theme.of(context).colorScheme.onPrimary : palette.primaryDark,
+        ),
       ),
     );
   }

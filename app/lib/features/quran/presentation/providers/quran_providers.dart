@@ -12,7 +12,7 @@ import '../../domain/entities/mushaf_page.dart';
 import '../../domain/entities/surah.dart';
 import '../../domain/repositories/quran_repository.dart';
 import '../../domain/repositories/reading_position_repository.dart';
-import '../../domain/usecases/resolve_ayah_ref.dart';
+import '../../domain/usecases/search_quran.dart';
 
 // Wiring: data source -> repository. Other features read Quran data only
 // through quranRepositoryProvider and the providers below (domain types).
@@ -25,13 +25,11 @@ final readingPositionRepositoryProvider = Provider<ReadingPositionRepository>(
   (ref) => ReadingPositionRepositoryImpl(ref.watch(preferencesProvider)),
 );
 
-final resolveAyahRefProvider = Provider((ref) => const ResolveAyahRef());
+final searchQuranProvider = Provider((ref) => SearchQuran(ref.watch(quranRepositoryProvider)));
 
 final surahsProvider = FutureProvider<List<Surah>>((ref) => ref.watch(quranRepositoryProvider).getSurahs());
 
-final hizbStartsProvider = FutureProvider<List<HizbStart>>(
-  (ref) => ref.watch(quranRepositoryProvider).getHizbStarts(),
-);
+final hizbStartsProvider = FutureProvider<List<HizbStart>>((ref) => ref.watch(quranRepositoryProvider).getHizbStarts());
 
 final bismillahProvider = FutureProvider<String>((ref) => ref.watch(quranRepositoryProvider).getBismillah());
 

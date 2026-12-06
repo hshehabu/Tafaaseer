@@ -1,22 +1,33 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../../../core/arabic/arabic_text.dart';
+import '../../../core/l10n/app_language.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/app_palette.dart';
 import '../../../core/widgets/quran_text.dart';
+import '../../../core/widgets/soft_bar.dart';
+import '../../notes/domain/note_body.dart';
+import '../../notes/presentation/providers/note_audio_providers.dart';
 import '../../notes/presentation/providers/note_photos_providers.dart';
+import '../../notes/presentation/providers/notes_providers.dart';
+import '../../notes/presentation/widgets/note_audio.dart';
 import '../../quran/domain/entities/ayah.dart';
 import '../../quran/presentation/providers/quran_providers.dart';
 import '../../settings/presentation/settings_providers.dart';
+import '../domain/entities/highlight.dart';
+import '../domain/entities/tafsir_document.dart';
 import '../domain/entities/tafsir_entry.dart';
 import '../domain/usecases/get_ayah_tafsirs.dart';
+import 'providers/highlights_providers.dart';
 import 'providers/tafsir_providers.dart';
 import 'widgets/ayah_note_editor.dart';
 import 'widgets/handle_sized_sheet.dart';
+import 'widgets/selection_menu.dart';
 import 'widgets/tafsir_paragraph_view.dart';
 
 /// Opens the tafsir sheet for [ayah]. This is the tafsir feature's public entry
@@ -79,7 +90,7 @@ class _AyahPreview extends StatelessWidget {
       elevation: 2,
       shadowColor: Colors.black26,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppPalette.sheetRadius),
+        borderRadius: BorderRadius.circular(AppPalette.cardRadius),
         side: BorderSide(color: dark ? palette.secondaryBorder : palette.border),
       ),
       clipBehavior: Clip.antiAlias,
@@ -134,6 +145,18 @@ class TafsirSheet extends ConsumerStatefulWidget {
 }
 
 class _TafsirSheetState extends ConsumerState<TafsirSheet> with TickerProviderStateMixin {
+  // Read up front: the last save follows dispose(), where reading providers isn't allowed.
+  late final NoteRecorder _recorder;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _recorder = ref.read(noteRecorderProvider.notifier);
+    // Leaving the app (or the screen turning off) takes the microphone away: keep what was recorded.
+    _lifecycle = AppLifecycleListener(onPause: () => _recorder.finish().ignore());
+  }
+
   late Ayah _ayah = widget.initialAyah;
 
   /// Fades the text in after a swipe to another tafsir, so the change is seen.
@@ -146,6 +169,12 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with TickerProviderSt
   /// Horizontal distance dragged so far in the current swipe.
   double _swipeDx = 0;
 
+  /// The reader is scrolling down the text: the action bar is out of the way.
+  bool _readingOn = false;
+
+  /// How far the finger has scrolled in its current direction; positive is down the text.
+  double _fingerScroll = 0;
+
   /// How far the tafsir text is shifted sideways: it follows the finger during
   /// a swipe (so the gesture is obvious), springs back if the swipe is too
   /// short, and slides in from the side after switching.
@@ -155,6 +184,9 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with TickerProviderSt
 
   @override
   void dispose() {
+    _lifecycle.dispose();
+    // Closing the sheet saves a recording in progress.
+    scheduleMicrotask(() => _recorder.finish().ignore());
     _fade.dispose();
     _shift.dispose();
     super.dispose();
@@ -170,6 +202,114 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with TickerProviderSt
 
   ScrollController get _scroll => widget.scrollController;
 
+  // Selecting and highlighting ----------------------------------------------
+
+  final _area = GlobalKey<SelectionAreaState>();
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+  final _selection = TafsirSelection();
+
+  /// Words are selected: their own menu shows, so the action bar steps aside.
+  bool _selecting = false;
+
+  void _setSelecting(bool selecting) {
+    if (mounted && selecting != _selecting) setState(() => _selecting = selecting);
+  }
+
+  void _clearSelection() {
+    _area.currentState?.selectableRegion
+      ?..clearSelection()
+      ..hideToolbar();
+    _setSelecting(false);
+  }
+
+  /// The menu for [picks]: selected words, or a highlight that was tapped.
+  Widget _buildMenu(
+    TafsirEntry entry,
+    List<TafsirParagraph> paragraphs,
+    List<TextPick> picks, {
+    required Offset above,
+    required Offset below,
+    required VoidCallback close,
+    bool colorsOnly = false,
+  }) {
+    final stored = ref.read(highlightsProvider)[highlightsKey(entry)] ?? const <Highlight>[];
+    final placed = [for (final h in stored) ?h.placedIn(paragraphs)];
+    final marks = highlightsIn(placed, picks);
+    final colors = {for (final h in marks) h.color};
+    final text = _selection.textOf(picks);
+    void then(VoidCallback action) {
+      HapticFeedback.selectionClick().ignore();
+      close();
+      action();
+    }
+
+    return SelectionMenu(
+      above: above,
+      below: below,
+      colorsOnly: colorsOnly,
+      highlighted: marks.isNotEmpty,
+      color: colors.length == 1 ? colors.single : null,
+      onHighlight: (color) => then(
+        () => ref.read(highlightsProvider.notifier).write(entry, [
+          ...paintHighlights(placed, picks, paragraphs, color),
+          // Words this version of the tafsir no longer has: kept, not shown.
+          for (final h in stored)
+            if (h.placedIn(paragraphs) == null) h,
+        ]),
+      ),
+      onNote: () => then(() => _addToNote('«$text» (${entry.source.shortName})')),
+      // No message: the phone shows its own.
+      onCopy: () => then(() => Clipboard.setData(ClipboardData(text: text)).ignore()),
+    );
+  }
+
+  void _openHighlight(TafsirEntry entry, List<TafsirParagraph> paragraphs, Highlight highlight, Offset position) {
+    _clearSelection();
+    final pick = (paragraph: highlight.paragraph, start: highlight.start, end: highlight.end);
+    showGeneralDialog<void>(
+      context: context,
+      barrierColor: Colors.transparent,
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      transitionDuration: const Duration(milliseconds: 80),
+      pageBuilder: (context, _, _) => _buildMenu(
+        entry,
+        paragraphs,
+        [pick],
+        above: position - const Offset(0, 14),
+        below: position,
+        close: () => Navigator.of(context).pop(),
+        colorsOnly: true,
+      ),
+    ).ignore();
+  }
+
+  /// Puts [quote] at the end of the ayah's note.
+  void _addToNote(String quote) {
+    final ayah = _ayah.ref;
+    final blocks = parseNote(ref.read(noteProvider(ayah)), ref.read(notePhotosOfProvider(ayah)));
+    final last = (blocks.removeLast() as NoteText).text.trimRight();
+    blocks.add(NoteText(last.isEmpty ? quote : '$last\n\n$quote'));
+    ref.read(notesProvider.notifier).write(ayah, serializeNote(blocks));
+    _messenger.currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(AppStrings.addedToNotes),
+          margin: sheetSnackMargin,
+          duration: const Duration(seconds: 4),
+          persist: false,
+          action: SnackBarAction(
+            label: AppStrings.open,
+            onPressed: () {
+              // Stepped to another ayah meanwhile: its note is not this one.
+              if (mounted && _ayah.ref == ayah) _openNote();
+            },
+          ),
+        ),
+      );
+  }
+
   TafsirEntry _selected(AyahTafsirs tafsirs) {
     final picked = tafsirs.entries.where((e) => e.source.id == _selectedSourceId);
     return picked.isNotEmpty ? picked.first : tafsirs.entries[tafsirs.initialIndex];
@@ -181,6 +321,7 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with TickerProviderSt
   }
 
   void _selectSource(int sourceId) {
+    _clearSelection();
     _rememberScroll();
     setState(() {
       _selectedSourceId = sourceId;
@@ -189,6 +330,7 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with TickerProviderSt
   }
 
   void _openNote() {
+    _clearSelection();
     _rememberScroll();
     setState(() => _noteOpen = true);
   }
@@ -225,14 +367,14 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with TickerProviderSt
     final count = tafsirs.entries.length + (hasNotePill ? 1 : 0);
     final offset = hasNotePill ? 1 : 0;
     final index = _noteOpen ? 0 : offset + tafsirs.entries.indexWhere((e) => e.id == current.id);
-    // Pulling right goes forward (right to left reading).
+    // The next pill sits to the left: pulling right brings it in.
     final canGo = _swipeDx > 0 ? index < count - 1 : index > 0;
     _shift.value = _swipeDx * (canGo ? 0.45 : 0.12);
   }
 
-  /// A horizontal swipe over the sheet switches tafsir. The app is right to
-  /// left, so the next pill sits to the left: pulling the text to the right
-  /// brings in the next one, as when turning a mushaf page.
+  /// A horizontal swipe over the sheet switches tafsir. The next
+  /// pill sits to the left, in English too: pulling the text to the right
+  /// brings it in, as when turning a mushaf page.
   void _onSwipeEnd(DragEndDetails details, AyahTafsirs tafsirs, TafsirEntry current, bool hasNotePill) {
     final velocity = details.primaryVelocity ?? 0;
     final dx = _swipeDx;
@@ -247,9 +389,26 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with TickerProviderSt
     _swipeTo(tafsirs, current, forward: towardsRight, hasNotePill: hasNotePill);
   }
 
+  /// Scrolling down the text hides the action bar; scrolling back up, or
+  /// reaching the end, brings it back.
+  bool _onScroll(ScrollNotification n) {
+    if (n.metrics.axis != Axis.vertical || n.depth != 0) return false;
+    final nearEnd = n.metrics.extentAfter < _actionBarRoom;
+    // Only the finger counts, not a jump to where the reader left off; and only
+    // a real move: a finger lifting off often slips back by a fraction of a pixel.
+    if (n is ScrollStartNotification) _fingerScroll = 0;
+    if (n case ScrollUpdateNotification(dragDetails: _?, :final scrollDelta?)) {
+      _fingerScroll = scrollDelta.sign == _fingerScroll.sign ? _fingerScroll + scrollDelta : scrollDelta;
+    }
+    final hide = !nearEnd && (_fingerScroll.abs() > 12 ? _fingerScroll > 0 : _readingOn);
+    if (hide != _readingOn) setState(() => _readingOn = hide);
+    return false;
+  }
+
   Future<void> _step(int delta) async {
     final next = await ref.read(quranRepositoryProvider).getAyahById(_ayah.id + delta);
     if (next == null || !mounted) return;
+    _clearSelection();
     _rememberScroll();
     setState(() {
       _ayah = next;
@@ -263,6 +422,8 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with TickerProviderSt
   void _restoreScroll(int entryId) {
     if (_shownEntryId == entryId) return;
     _shownEntryId = entryId;
+    _readingOn = false;
+    _fingerScroll = 0;
     final offset = ref.read(tafsirScrollMemoryProvider)[entryId] ?? 0;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scroll.hasClients) _scroll.jumpTo(offset.clamp(0, _scroll.position.maxScrollExtent));
@@ -280,18 +441,19 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with TickerProviderSt
       hideIsnad: settings.hideIsnad,
     );
 
-    // The sheet gets its own messenger so "copied" appears above the sheet,
+    // The sheet gets its own messenger so messages appear above the sheet,
     // not behind it on the reader page.
     return ScaffoldMessenger(
+      key: _messenger,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         // HandleSizedSheet already keeps the content above the keyboard; resizing here too
         // would take the keyboard's height away twice and squeeze the note field out of sight.
         resizeToAvoidBottomInset: false,
         body: switch (tafsirsAsync) {
-          AsyncData(:final value) when value.isEmpty => const _Message(AppStrings.noTafsir),
+          AsyncData(:final value) when value.isEmpty => _Message(AppStrings.noTafsir),
           AsyncData(:final value) => _buildContent(value, options),
-          AsyncError() => const _Message(AppStrings.tafsirLoadFailed),
+          AsyncError() => _Message(AppStrings.tafsirLoadFailed),
           _ => const SizedBox.shrink(), // index lookup takes ~0.1 ms; no spinner flash
         },
       ),
@@ -307,11 +469,17 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with TickerProviderSt
     final hasNote = ref.watch(hasNoteProvider(_ayah.ref));
 
     final hasNotePill = hasNote || _noteOpen;
+    final barHidden = MediaQuery.viewInsetsOf(context).bottom > 0 || ((_readingOn || _selecting) && !_noteOpen);
+    final stored = ref.watch(highlightsProvider.select((all) => all[highlightsKey(entry)])) ?? const <Highlight>[];
+    final highlights = [
+      if (paragraphs != null)
+        for (final h in stored) ?h.placedIn(paragraphs),
+    ];
 
-    // Long-press and drag selects part of the tafsir to copy; the header and pills stay plain controls.
+    // Long-press and drag selects part of the tafsir to highlight, note or copy; the header and pills stay plain controls.
     // A sideways swipe anywhere on the sheet moves to the next or previous tafsir;
     // the pill row keeps its own sideways scrolling (the inner scrollable wins).
-    return GestureDetector(
+    final content = GestureDetector(
       behavior: HitTestBehavior.translucent,
       onHorizontalDragStart: (_) => _swipeDx = 0,
       onHorizontalDragUpdate: (d) => _onSwipeUpdate(d, tafsirs, entry, hasNotePill),
@@ -321,6 +489,21 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with TickerProviderSt
         _shift.animateTo(0, duration: _shiftMotion, curve: Curves.easeOut);
       },
       child: SelectionArea(
+        key: _area,
+        onSelectionChanged: (content) => _setSelecting(content != null && content.plainText.isNotEmpty),
+        contextMenuBuilder: (context, region) {
+          final picks = _selection.picks;
+          if (paragraphs == null || picks.isEmpty) return const SizedBox.shrink();
+          final anchors = region.contextMenuAnchors;
+          return _buildMenu(
+            entry,
+            paragraphs,
+            picks,
+            above: anchors.primaryAnchor,
+            below: anchors.secondaryAnchor ?? anchors.primaryAnchor,
+            close: _clearSelection,
+          );
+        },
         child: CustomScrollView(
           controller: _scroll,
           slivers: [
@@ -328,28 +511,29 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with TickerProviderSt
               child: SelectionContainer.disabled(
                 child: Material(
                   color: Theme.of(context).colorScheme.surfaceContainerLow,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _SheetHeader(
-                        ayah: _ayah,
-                        entry: entry,
-                        hideIsnad: options.hideIsnad,
-                        onPrevious: _ayah.id > 1 ? () => _step(-1) : null,
-                        onNext: _ayah.id < 6236 ? () => _step(1) : null,
-                        onNote: _openNote,
-                      ),
-                      _SourcePills(
-                        entries: tafsirs.entries,
-                        selected: _noteOpen ? null : entry,
-                        hideIsnad: options.hideIsnad,
-                        onSelected: _selectSource,
-                        showNotePill: hasNotePill,
-                        noteSelected: _noteOpen,
-                        onNoteSelected: _openNote,
-                      ),
-                      const Divider(height: 1),
-                    ],
+                  // Everything keeps its side when the language changes.
+                  child: Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _SheetHeader(
+                          ayah: _ayah,
+                          entry: entry,
+                          onPrevious: _ayah.id > 1 ? () => _step(-1) : null,
+                          onNext: _ayah.id < 6236 ? () => _step(1) : null,
+                        ),
+                        _SourcePills(
+                          entries: tafsirs.entries,
+                          selected: _noteOpen ? null : entry,
+                          hideIsnad: options.hideIsnad,
+                          onSelected: _selectSource,
+                          showNotePill: hasNotePill,
+                          noteSelected: _noteOpen,
+                          onNoteSelected: _openNote,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -361,31 +545,44 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with TickerProviderSt
                 ),
               ),
             if (_noteOpen)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: _Shifted(
-                  shift: _shift,
-                  child: AyahNoteEditor(key: ValueKey(_ayah.ref), ayah: _ayah.ref),
-                ),
+              // The note has its own text fields and photos to drag: no tafsir text selection over it.
+              SelectionContainer.disabled(
+                child: AyahNoteEditor(key: ValueKey(_ayah.ref), ayah: _ayah.ref, bottomPadding: _actionBarRoom),
               )
             else
               switch (documentAsync) {
-                AsyncError() => const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: _Message(AppStrings.tafsirLoadFailed),
+                AsyncError() => SliverFillRemaining(hasScrollBody: false, child: _Message(AppStrings.tafsirLoadFailed)),
+                _ when paragraphs == null => const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+                    child: LinearProgressIndicator(minHeight: 2),
+                  ),
                 ),
-                _ when paragraphs == null => const SliverToBoxAdapter(child: LinearProgressIndicator(minHeight: 2)),
                 _ => SliverFadeTransition(
                   opacity: _fade,
                   sliver: SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 48),
+                    padding: const EdgeInsets.fromLTRB(22, 14, 22, _actionBarRoom),
                     sliver: SliverList.builder(
                       itemCount: paragraphs.length,
                       // Built lazily: al-Qurtubi's longest entry has ~100k characters.
                       itemBuilder: (context, i) => _Shifted(
                         key: ValueKey('${entry.id}-$i'),
                         shift: _shift,
-                        child: TafsirParagraphView(paragraph: paragraphs[i], options: options),
+                        // The tafsirs are Arabic whatever the interface language.
+                        child: Directionality(
+                          textDirection: TextDirection.rtl,
+                          child: TafsirParagraphView(
+                            paragraph: paragraphs[i],
+                            options: options,
+                            index: i,
+                            selection: _selection,
+                            highlights: [
+                              for (final h in highlights)
+                                if (h.paragraph == i) h,
+                            ],
+                            onHighlightTap: (h, position) => _openHighlight(entry, paragraphs, h, position),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -395,25 +592,148 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with TickerProviderSt
         ),
       ),
     );
+
+    // The actions sit at the bottom, under the thumb, floating over the text.
+    // The bar steps aside while the reader scrolls on through the text, and
+    // while the keyboard is open.
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: NotificationListener<ScrollNotification>(onNotification: _onScroll, child: content),
+        ),
+        PositionedDirectional(
+          start: 0,
+          end: 0,
+          bottom: 0,
+          child: IgnorePointer(
+            ignoring: barHidden,
+            child: AnimatedSlide(
+              offset: barHidden ? const Offset(0, 1.3) : Offset.zero,
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOut,
+              child: _SheetActions(
+                ayah: _ayah,
+                entry: entry,
+                hideIsnad: options.hideIsnad,
+                noteOpen: _noteOpen,
+                hasNote: hasNote,
+                onNote: _openNote,
+                onTafsir: () => _selectSource(entry.source.id),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 
+/// Space kept under the sheet's text so the floating action bar never hides its end.
+const _actionBarRoom = 104.0;
+
+/// Snack bars in the sheet appear above its action bar, not on top of it.
+const sheetSnackMargin = EdgeInsets.fromLTRB(16, 0, 16, 84);
+
+/// The ayah the sheet is about, on the right in both languages, within reach
+/// of the right thumb. Between the arrows to the ayah before and
+/// after it: the surah name large, the ayah number in a soft pill, and which
+/// ayahs the commentary covers when it spans several.
 class _SheetHeader extends ConsumerWidget {
-  const _SheetHeader({
+  const _SheetHeader({required this.ayah, required this.entry, required this.onPrevious, required this.onNext});
+
+  final Ayah ayah;
+  final TafsirEntry entry;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = AppPalette.of(context);
+    final surahName = AppStrings.surahName(ayah.surah, ref.watch(surahsProvider).value?[ayah.surah - 1].nameAr ?? '');
+    Widget arrow(IconData icon, String label, VoidCallback? onTap) => IconButton(
+      tooltip: label,
+      onPressed: onTap,
+      color: palette.title,
+      // Close to the name, still a full-height target.
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 38, height: 48),
+      style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+      icon: Icon(icon, size: 26),
+    );
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(8, 0, 20, 0),
+      child: Row(
+        children: [
+          arrow(Icons.chevron_left_rounded, AppStrings.previousAyah, onPrevious),
+          Flexible(
+            flex: 3,
+            child: Row(
+              textDirection: AppLanguage.current.textDirection,
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: Text(
+                    surahName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: palette.title),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  decoration: BoxDecoration(color: palette.secondaryNeutral, borderRadius: BorderRadius.circular(20)),
+                  child: Text(
+                    AppStrings.ayahLabel(ayah.number),
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: palette.primaryDark),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          arrow(Icons.chevron_right_rounded, AppStrings.nextAyah, onNext),
+          if (entry.coversRange) ...[
+            const SizedBox(width: 4),
+            Expanded(
+              flex: 2,
+              child: Text(
+                AppStrings.commentaryRange(entry.first.ayah, entry.last.ayah),
+                textDirection: AppLanguage.current.textDirection,
+                textAlign: TextAlign.left,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, height: 1.3, color: palette.muted),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The sheet's actions in a soft floating bar at the bottom: the note, copy
+/// and share for a tafsir; adding photos and audio, and going back, for a
+/// note. While recording it shows the recording instead.
+class _SheetActions extends ConsumerWidget {
+  const _SheetActions({
     required this.ayah,
     required this.entry,
     required this.hideIsnad,
-    required this.onPrevious,
-    required this.onNext,
+    required this.noteOpen,
+    required this.hasNote,
     required this.onNote,
+    required this.onTafsir,
   });
 
   final Ayah ayah;
   final TafsirEntry entry;
   final bool hideIsnad;
-  final VoidCallback? onPrevious;
-  final VoidCallback? onNext;
+  final bool noteOpen;
+  final bool hasNote;
   final VoidCallback onNote;
+  final VoidCallback onTafsir;
 
   Future<String> _shareText(WidgetRef ref) async {
     final surahs = await ref.read(surahsProvider.future);
@@ -430,93 +750,76 @@ class _SheetHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final surahName = ref.watch(surahsProvider).value?[ayah.surah - 1].nameAr ?? '';
-    final messenger = ScaffoldMessenger.of(context);
+    final recording = ref.watch(noteRecorderProvider);
+    if (recording != null) return RecordingBar(startedAt: recording.startedAt);
+    final buttons = noteOpen
+        ? [
+            for (final add in noteAdders(context, ref, ayah.ref))
+              SoftBarButton(icon: add.icon, label: add.label, onTap: add.onTap),
+            SoftBarButton(icon: Icons.menu_book_outlined, label: AppStrings.backToTafsir, onTap: onTafsir),
+          ]
+        : [
+            SoftBarButton(
+              icon: hasNote ? Icons.sticky_note_2_rounded : Icons.sticky_note_2_outlined,
+              active: hasNote,
+              label: AppStrings.myNote,
+              onTap: onNote,
+            ),
+            _CopyButton(text: () => _shareText(ref)),
+            SoftBarButton(
+              icon: Icons.ios_share_rounded,
+              label: AppStrings.share,
+              onTap: () async {
+                // iPad needs to know where the share card comes from: the bar.
+                final box = context.findRenderObject() as RenderBox?;
+                final text = await _shareText(ref);
+                await SharePlus.instance.share(
+                  ShareParams(
+                    text: text,
+                    sharePositionOrigin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
+                  ),
+                );
+              },
+            ),
+          ];
 
-    // Compact icons: six controls share the row, and the ayah title needs the room.
-    return IconButtonTheme(
-      data: const IconButtonThemeData(style: ButtonStyle(visualDensity: VisualDensity.compact)),
-      child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(4, 0, 4, 0),
-        // Two groups: the arrows with the title, and the actions. The free space
-        // goes between them, so the title is never squeezed by a spacer.
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Flexible(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    tooltip: AppStrings.previousAyah,
-                    onPressed: onPrevious,
-                    icon: const Icon(Icons.chevron_left),
-                  ),
-                  Flexible(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          AppStrings.ayahShort(surahName, toArabicDigits(ayah.number)),
-                          style: theme.textTheme.titleMedium,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if (entry.coversRange)
-                          Text(
-                            AppStrings.commentaryRange(
-                              '${toArabicDigits(entry.first.ayah)}–${toArabicDigits(entry.last.ayah)}',
-                            ),
-                            style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.primary),
-                          ),
-                      ],
-                    ),
-                  ),
-                  IconButton(tooltip: AppStrings.nextAyah, onPressed: onNext, icon: const Icon(Icons.chevron_right)),
-                ],
-              ),
-            ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  tooltip: AppStrings.myNote,
-                  icon: Icon(ref.watch(hasNoteProvider(ayah.ref)) ? Icons.edit_note : Icons.edit_outlined),
-                  onPressed: onNote,
-                ),
-                IconButton(
-                  tooltip: AppStrings.copy,
-                  icon: const Icon(Icons.copy_outlined),
-                  onPressed: () async {
-                    final text = await _shareText(ref);
-                    await Clipboard.setData(ClipboardData(text: text));
-                    messenger.showSnackBar(const SnackBar(content: Text(AppStrings.copied)));
-                  },
-                ),
-                Builder(
-                  builder: (buttonContext) => IconButton(
-                    tooltip: AppStrings.share,
-                    icon: const Icon(Icons.share_outlined),
-                    onPressed: () async {
-                      final box = buttonContext.findRenderObject() as RenderBox?;
-                      final text = await _shareText(ref);
-                      await SharePlus.instance.share(
-                        ShareParams(
-                          text: text,
-                          sharePositionOrigin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
+    return SoftBar(children: buttons);
   }
+}
+
+/// Copies, and shows a tick for a moment. No message: the phone shows its own.
+class _CopyButton extends StatefulWidget {
+  const _CopyButton({required this.text});
+
+  final Future<String> Function() text;
+
+  @override
+  State<_CopyButton> createState() => _CopyButtonState();
+}
+
+class _CopyButtonState extends State<_CopyButton> {
+  Timer? _tick;
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: await widget.text()));
+    if (!mounted) return;
+    _tick?.cancel();
+    setState(() => _tick = Timer(const Duration(milliseconds: 1600), () => setState(() => _tick = null)));
+  }
+
+  @override
+  Widget build(BuildContext context) => SoftBarButton(
+    icon: _tick == null ? Icons.content_copy_outlined : Icons.check_rounded,
+    active: _tick != null,
+    label: AppStrings.copy,
+    onTap: _copy,
+  );
 }
 
 class _SourcePills extends StatefulWidget {
@@ -573,64 +876,94 @@ class _SourcePillsState extends State<_SourcePills> {
     final selected = widget.selected;
     _revealSelected(noteSelected ? 'note' : selected?.id ?? 'none');
     return SizedBox(
-      height: 52,
+      height: 58,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
         itemCount: entries.length + (showNotePill ? 1 : 0),
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           // The reader's own note comes first, so it is never scrolled out of sight.
           if (showNotePill && index == 0) {
-            return ChoiceChip(
+            return _Pill(
               key: noteSelected ? _selectedKey : null,
-              avatar: Icon(Icons.edit_note, size: 18, color: noteSelected ? palette.onPrimary : palette.primary),
-              label: Text(
-                AppStrings.myNote,
-                style: TextStyle(color: noteSelected ? palette.onPrimary : null, fontWeight: FontWeight.w700),
-              ),
               selected: noteSelected,
-              selectedColor: palette.primary,
-              showCheckmark: false,
-              side: BorderSide(color: noteSelected ? palette.primary : palette.border),
-              onSelected: (_) => widget.onNoteSelected(),
+              onTap: widget.onNoteSelected,
+              children: [
+                Icon(Icons.edit_note_rounded, size: 18, color: noteSelected ? palette.onPrimary : palette.primary),
+                const SizedBox(width: 4),
+                Text(AppStrings.myNote),
+              ],
             );
           }
           final e = entries[index - (showNotePill ? 1 : 0)];
-          final minutes = toArabicDigits(e.readingMinutes(hideIsnad: widget.hideIsnad));
           final isSelected = e.id == selected?.id;
-          return ChoiceChip(
+          return _Pill(
             key: isSelected ? _selectedKey : null,
-            label: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  e.source.shortName,
-                  style: TextStyle(
-                    color: isSelected ? palette.onPrimary : null,
-                    fontWeight: isSelected ? FontWeight.w700 : null,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                // The reading time is a separate, quieter label: "الميسر ١ د", never "الميسر · ١ د".
-                Text(
-                  AppStrings.minutes(minutes),
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w500,
-                    color: isSelected ? palette.onPrimary.withValues(alpha: 0.8) : palette.muted,
-                  ),
-                ),
-              ],
-            ),
-            // The tafsir being read is filled, so it stands out at a glance.
             selected: isSelected,
-            selectedColor: palette.primary,
-            showCheckmark: false,
-            side: BorderSide(color: isSelected ? palette.primary : palette.border),
-            onSelected: (_) => widget.onSelected(e.source.id),
+            onTap: () => widget.onSelected(e.source.id),
+            children: [
+              Text(AppStrings.tafsirName(e.source.slug, e.source.shortName)),
+              const SizedBox(width: 6),
+              // The reading time is a separate, quieter label: "الميسر ١ د", never "الميسر · ١ د".
+              Text(
+                AppStrings.minutes(e.readingMinutes(hideIsnad: widget.hideIsnad)),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                  color: isSelected ? palette.onPrimary.withValues(alpha: 0.8) : palette.muted,
+                ),
+              ),
+            ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// One soft pill: filled green when it is the one being read.
+class _Pill extends StatelessWidget {
+  const _Pill({super.key, required this.selected, required this.onTap, required this.children});
+
+  final bool selected;
+  final VoidCallback onTap;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        decoration: BoxDecoration(
+          color: selected ? palette.primary : palette.controlSurface,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(20),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: DefaultTextStyle.merge(
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  color: selected ? palette.onPrimary : palette.body,
+                ),
+                child: Directionality(
+                  textDirection: AppLanguage.current.textDirection,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: children),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -676,15 +1009,14 @@ class _SwipeHint extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: palette.controlSurface,
-          border: Border.all(color: palette.border),
-          borderRadius: BorderRadius.circular(AppPalette.radius),
+          borderRadius: BorderRadius.circular(AppPalette.controlRadius),
         ),
         child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 4, 4),
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 4, 4, 4),
           child: Row(
             children: [
               Icon(Icons.swipe_rounded, size: 20, color: palette.primary),

@@ -3,11 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/domain/ayah_ref.dart';
 import '../../../notes/presentation/providers/note_photos_providers.dart';
+import '../../../onboarding/presentation/onboarding_page.dart';
+import '../../../settings/presentation/settings_providers.dart';
 import '../providers/quran_providers.dart';
 import 'reader_page.dart';
 
 /// The app opens straight onto the mushaf: where the reader left off, or
-/// al-Fatihah on the first launch. Everything else is a sheet over it.
+/// al-Fatihah on the first launch, after a short introduction. Everything
+/// else is a sheet over it.
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
 
@@ -29,5 +32,15 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   @override
-  Widget build(BuildContext context) => ReaderPage(target: _start);
+  Widget build(BuildContext context) {
+    final introSeen = ref.watch(settingsProvider.select((s) => s.introSeen));
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 300),
+      child: introSeen
+          ? ReaderPage(target: _start)
+          : OnboardingPage(
+              onDone: () => ref.read(settingsProvider.notifier).update((s) => s.copyWith(introSeen: true)),
+            ),
+    );
+  }
 }

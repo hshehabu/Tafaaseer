@@ -24,6 +24,12 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Take photos for your notes. لالتقاط صور لملاحظاتك.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Add photos to your notes. لإضافة صور إلى ملاحظاتك.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Record voice notes. لتسجيل ملاحظات صوتية.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

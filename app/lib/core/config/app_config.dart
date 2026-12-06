@@ -1,5 +1,7 @@
 import 'package:flutter/painting.dart';
 
+import '../l10n/app_language.dart';
+
 /// Build-time constants. Change these, not literals scattered through the code.
 abstract final class ContentDbConfig {
   /// Where the pipeline output is bundled (see ../pipeline/README.md).
@@ -8,11 +10,12 @@ abstract final class ContentDbConfig {
 
   /// Bump whenever an app update ships a new tafaseer.db. The app then
   /// replaces its on-device copy on the next launch.
-  static const bundleVersion = 4;
+  static const bundleVersion = 5;
 
   /// The schema this code understands (PRAGMA user_version of the database).
-  /// Version 2 added the mushaf page layout (mushaf_lines, mushaf_words).
-  static const schemaVersion = 2;
+  /// Version 2 added the mushaf page layout (mushaf_lines, mushaf_words),
+  /// version 3 the text ayahs are searched by (ayahs.text_search).
+  static const schemaVersion = 3;
 }
 
 abstract final class QuranFontConfig {
@@ -37,8 +40,11 @@ abstract final class QuranFontConfig {
 
 /// Bundled OFL fonts, declared in pubspec.yaml.
 abstract final class UiFonts {
-  /// Interface text: titles, buttons, lists (design system).
-  static const interface = 'Tajawal';
+  /// Interface text: titles, buttons, lists (design system). English uses the
+  /// Latin font, with Tajawal for any Arabic inside it.
+  static String get interface => AppLanguage.isEnglish ? latin : _arabicInterface;
+  static const interfaceFallback = [_arabicInterface];
+  static const _arabicInterface = 'Tajawal';
 
   /// Tafsir body text: a plain Naskh for long reading.
   static const reading = 'NotoNaskhArabic';
@@ -47,21 +53,26 @@ abstract final class UiFonts {
   /// on a phone, and long tafsir is easier to follow in a firmer stroke.
   static const readingWeight = FontWeight.w500;
 
-  /// Notes written in a left-to-right script (English, transliteration): the
-  /// phone's own sans font. Noto Naskh's Latin letters look out of place.
-  static const latin = 'Roboto';
+  /// Latin letters in notes (English, transliteration): Plus Jakarta Sans,
+  /// bundled, as in the Khatmah app. Never a system font by name: "Roboto"
+  /// isn't on every phone (Samsung's is SamsungOne), and a missing family
+  /// fell back to Noto Naskh, whose Latin letters look odd.
+  static const latin = 'PlusJakartaSans';
 
-  /// The style of a reader's note, Arabic or not. Arabic letters inside an
-  /// English note still come from the Naskh font.
-  static TextStyle note({required bool rtl, required double fontSize, required Color color}) => rtl
-      ? TextStyle(fontFamily: reading, fontWeight: readingWeight, fontSize: fontSize, height: 1.8, color: color)
-      : TextStyle(
-          fontFamily: latin,
-          fontFamilyFallback: const [reading],
-          fontSize: fontSize,
-          height: 1.45,
-          color: color,
-        );
+  /// The style of a reader's note, Arabic, English or mixed. Every Latin
+  /// letter, digit and mark comes from the Latin font; it has no Arabic, so
+  /// Arabic letters fall through to the Naskh font, even inside an English
+  /// sentence (and English words inside an Arabic note look right too).
+  /// [rtl] (the note's first letter) only sets the weight and line spacing.
+  static TextStyle note({required bool rtl, required double fontSize, required Color color}) => TextStyle(
+    fontFamily: latin,
+    fontFamilyFallback: const [reading],
+    fontWeight: rtl ? readingWeight : FontWeight.w400,
+    fontSize: fontSize,
+    height: rtl ? 1.8 : 1.55,
+    letterSpacing: rtl ? null : 0.1,
+    color: color,
+  );
 
   /// Tafsir headings and surah titles on the mushaf page.
   static const classical = 'Amiri';

@@ -42,7 +42,8 @@ abstract final class TafsirBodyCodec {
       final p = raw! as Map<String, Object?>;
       final spans = <TafsirSpan>[
         for (final s in p['s']! as List<Object?>)
-          if (s case [final int kind, final String text] when kind < _spanKinds.length) TafsirSpan(_spanKinds[kind], text),
+          if (s case [final int kind, final String text] when kind < _spanKinds.length)
+            TafsirSpan(_spanKinds[kind], text),
       ];
       paragraphs.add(TafsirParagraph(_paragraphKinds[p['k']] ?? ParagraphKind.paragraph, spans));
     }

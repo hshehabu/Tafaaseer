@@ -5,7 +5,7 @@ import '../../core/theme/app_palette.dart';
 import '../../features/settings/domain/entities/reader_settings.dart';
 
 /// Light, dark and sepia themes (D7) in the Dusty Green design system:
-/// flat surfaces, 1px borders instead of shadows, 4.8px corners, Tajawal.
+/// flat, soft surfaces with rounded corners (as in the Khatmah app), Tajawal.
 abstract final class AppTheme {
   static ThemeData light() => build(AppPalette.light);
 
@@ -42,9 +42,14 @@ abstract final class AppTheme {
       onInverseSurface: p.onToast,
       shadow: Colors.transparent,
     );
-    const radius = BorderRadius.all(Radius.circular(AppPalette.radius));
-    final border = BorderSide(color: p.border);
-    final base = ThemeData(useMaterial3: true, colorScheme: colors, fontFamily: UiFonts.interface);
+    const radius = BorderRadius.all(Radius.circular(AppPalette.controlRadius));
+    const cardRadius = BorderRadius.all(Radius.circular(AppPalette.cardRadius));
+    final base = ThemeData(
+      useMaterial3: true,
+      colorScheme: colors,
+      fontFamily: UiFonts.interface,
+      fontFamilyFallback: UiFonts.interfaceFallback,
+    );
     final text = base.textTheme.apply(bodyColor: p.body, displayColor: p.title);
 
     return base.copyWith(
@@ -63,9 +68,9 @@ abstract final class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        shape: Border(bottom: BorderSide(color: p.secondaryNeutral)),
         titleTextStyle: TextStyle(
           fontFamily: UiFonts.interface,
+          fontFamilyFallback: UiFonts.interfaceFallback,
           fontSize: 20,
           fontWeight: FontWeight.w700,
           color: p.title,
@@ -76,40 +81,72 @@ abstract final class AppTheme {
         color: p.canvas,
         margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(borderRadius: radius, side: border),
+        shape: RoundedRectangleBorder(
+          borderRadius: cardRadius,
+          side: BorderSide(color: p.secondaryNeutral),
+        ),
       ),
       listTileTheme: ListTileThemeData(
         iconColor: p.muted,
         titleTextStyle: TextStyle(
           fontFamily: UiFonts.interface,
+          fontFamilyFallback: UiFonts.interfaceFallback,
           fontSize: 16,
           fontWeight: FontWeight.w600,
           color: p.title,
         ),
-        subtitleTextStyle: TextStyle(fontFamily: UiFonts.interface, fontSize: 13, color: p.muted),
+        subtitleTextStyle: TextStyle(
+          fontFamily: UiFonts.interface,
+          fontFamilyFallback: UiFonts.interfaceFallback,
+          fontSize: 13,
+          color: p.muted,
+        ),
       ),
       tabBarTheme: TabBarThemeData(
-        labelColor: p.primary,
+        labelColor: p.primaryDark,
         unselectedLabelColor: p.muted,
-        indicatorColor: p.primary,
-        indicatorSize: TabBarIndicatorSize.label,
-        dividerColor: p.secondaryNeutral,
-        labelStyle: const TextStyle(fontFamily: UiFonts.interface, fontSize: 15, fontWeight: FontWeight.w600),
-        unselectedLabelStyle: const TextStyle(fontFamily: UiFonts.interface, fontSize: 15),
+        // The selected tab is a raised soft segment (the bar sits in a pale track).
+        indicator: BoxDecoration(
+          color: p.brightness == Brightness.dark ? p.secondaryNeutral : p.canvas,
+          borderRadius: radius,
+          boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 6, offset: Offset(0, 2))],
+        ),
+        indicatorSize: TabBarIndicatorSize.tab,
+        dividerColor: Colors.transparent,
+        dividerHeight: 0,
+        splashBorderRadius: radius,
+        labelStyle: TextStyle(
+          fontFamily: UiFonts.interface,
+          fontFamilyFallback: UiFonts.interfaceFallback,
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+        ),
+        unselectedLabelStyle: TextStyle(
+          fontFamily: UiFonts.interface,
+          fontFamilyFallback: UiFonts.interfaceFallback,
+          fontSize: 15,
+        ),
       ),
       chipTheme: ChipThemeData(
         backgroundColor: p.controlSurface,
         selectedColor: p.secondaryNeutral,
-        side: border,
-        shape: const RoundedRectangleBorder(borderRadius: radius),
-        labelStyle: TextStyle(fontFamily: UiFonts.interface, fontSize: 13, fontWeight: FontWeight.w600, color: p.body),
+        side: BorderSide.none,
+        shape: const StadiumBorder(),
+        labelStyle: TextStyle(
+          fontFamily: UiFonts.interface,
+          fontFamilyFallback: UiFonts.interfaceFallback,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: p.body,
+        ),
         secondaryLabelStyle: TextStyle(
           fontFamily: UiFonts.interface,
+          fontFamilyFallback: UiFonts.interfaceFallback,
           fontSize: 13,
           fontWeight: FontWeight.w700,
           color: p.primary,
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         showCheckmark: false,
         elevation: 0,
         pressElevation: 0,
@@ -138,11 +175,11 @@ abstract final class AppTheme {
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: SegmentedButton.styleFrom(
-          backgroundColor: p.canvas,
+          backgroundColor: p.controlSurface,
           foregroundColor: p.body,
           selectedBackgroundColor: p.secondaryNeutral,
           selectedForegroundColor: p.primaryDark,
-          side: border,
+          side: BorderSide(color: p.secondaryNeutral),
           shape: const RoundedRectangleBorder(borderRadius: radius),
         ),
       ),
@@ -164,7 +201,14 @@ abstract final class AppTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: p.canvas,
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: radius, side: border),
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(24))),
+        titleTextStyle: TextStyle(
+          fontFamily: UiFonts.interface,
+          fontFamilyFallback: UiFonts.interfaceFallback,
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          color: p.title,
+        ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: p.canvas,
@@ -172,24 +216,30 @@ abstract final class AppTheme {
         elevation: 0,
         modalElevation: 0,
         dragHandleColor: p.secondaryBorder,
-        shape: RoundedRectangleBorder(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(AppPalette.sheetRadius)),
-          side: border,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(AppPalette.sheetRadius)),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: p.toast,
-        contentTextStyle: TextStyle(fontFamily: UiFonts.interface, color: p.onToast),
+        contentTextStyle: TextStyle(
+          fontFamily: UiFonts.interface,
+          fontFamilyFallback: UiFonts.interfaceFallback,
+          color: p.onToast,
+        ),
         elevation: 0,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(6))),
+        shape: const RoundedRectangleBorder(borderRadius: radius),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: p.controlSurface,
-        border: OutlineInputBorder(borderRadius: radius, borderSide: border),
-        enabledBorder: OutlineInputBorder(borderRadius: radius, borderSide: border),
-        focusedBorder: OutlineInputBorder(borderRadius: radius, borderSide: BorderSide(color: p.primary, width: 1.5)),
+        border: const OutlineInputBorder(borderRadius: radius, borderSide: BorderSide.none),
+        enabledBorder: const OutlineInputBorder(borderRadius: radius, borderSide: BorderSide.none),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: radius,
+          borderSide: BorderSide(color: p.primary, width: 1.5),
+        ),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(color: p.primary, linearTrackColor: p.secondaryNeutral),
       iconTheme: IconThemeData(color: p.title),

@@ -31,7 +31,7 @@ lib/
     theme/app_palette.dart  Dusty Green colour tokens (light, dark, sepia)
     arabic/ l10n/ logging/ error/ config/ storage/ fonts/ widgets/
   features/
-    quran/                  surah index, juz/hizb list, mushaf pages, jump, resume
+    quran/                  surah index, juz/hizb list, mushaf pages, search, resume
     tafsir/                 the long-press sheet (the core feature)
     bookmarks/              bookmark toggle and list
     settings/               theme, font sizes, tashkeel, isnad
