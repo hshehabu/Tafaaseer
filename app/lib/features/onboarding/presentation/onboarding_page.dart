@@ -18,6 +18,9 @@ import '../../tafsir/presentation/providers/tafsir_providers.dart';
 /// "With hardship comes ease": the ayah to try the long press on.
 const _sample = AyahRef(94, 5);
 
+/// From al-Muyassar on it: the words the introduction highlights.
+const _sampleWords = 'فإن مع الضيق فرجًا';
+
 /// The sample ayah and what al-Muyassar says about it.
 final _sampleProvider = FutureProvider.autoDispose<({String ayah, String tafsir})>((ref) async {
   final ayah = (await ref.watch(quranRepositoryProvider).getAyah(_sample))!;
@@ -27,7 +30,7 @@ final _sampleProvider = FutureProvider.autoDispose<({String ayah, String tafsir}
 });
 
 /// The introduction, shown once: what the app is, its two
-/// gestures (tried for real), what a note can hold, and how it should look. Every step has the same shape
+/// gestures (tried for real), highlights and notes, and how it should look. Every step has the same shape
 /// as in the Khatmah app: soft content, and one button pinned at the bottom.
 class OnboardingPage extends ConsumerStatefulWidget {
   const OnboardingPage({super.key, required this.onDone});
@@ -534,7 +537,8 @@ class _SlideState extends ConsumerState<_Slide> with AutomaticKeepAliveClientMix
   }
 }
 
-/// What a note can hold, as one small finished note: words, a photo, a voice.
+/// What the reader can add, on one small card: a highlight in the tafsir, and
+/// a note of words, a photo and a voice.
 class _Notes extends ConsumerWidget {
   const _Notes();
 
@@ -581,20 +585,25 @@ class _Notes extends ConsumerWidget {
               ),
               piece(
                 1,
+                Icons.border_color_outlined,
+                const Align(alignment: AlignmentDirectional.centerStart, child: _MarkedWords()),
+              ),
+              piece(
+                2,
                 Icons.edit_outlined,
                 Text(AppStrings.notesSample, style: TextStyle(fontSize: 15.5, height: 1.5, color: palette.body)),
               ),
               piece(
-                2,
+                3,
                 Icons.photo_camera_outlined,
                 Container(
-                  height: 84,
+                  height: 68,
                   decoration: soft,
-                  child: Icon(Icons.landscape_rounded, size: 44, color: palette.primary.withValues(alpha: 0.35)),
+                  child: Icon(Icons.landscape_rounded, size: 38, color: palette.primary.withValues(alpha: 0.35)),
                 ),
               ),
               piece(
-                3,
+                4,
                 Icons.mic_none_rounded,
                 Container(
                   height: 48,
@@ -622,6 +631,47 @@ class _Notes extends ConsumerWidget {
                 ),
               ),
             ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Words of a tafsir, with the marker sweeping over them from the right.
+class _MarkedWords extends StatelessWidget {
+  const _MarkedWords();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: TweenAnimationBuilder(
+            tween: Tween(begin: 0.0, end: 1.0),
+            duration: const Duration(milliseconds: 1500),
+            // Once the words are there.
+            curve: const Interval(0.5, 1, curve: Curves.easeInOut),
+            builder: (context, width, stroke) =>
+                FractionallySizedBox(alignment: Alignment.centerRight, widthFactor: width, child: stroke),
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: palette.markers.first, borderRadius: BorderRadius.circular(7)),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Text(
+            _sampleWords,
+            textDirection: TextDirection.rtl,
+            style: TextStyle(
+              fontFamily: UiFonts.reading,
+              fontWeight: UiFonts.readingWeight,
+              fontSize: 17,
+              height: 1.7,
+              color: palette.body,
+            ),
           ),
         ),
       ],

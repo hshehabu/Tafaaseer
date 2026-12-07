@@ -62,10 +62,10 @@ abstract final class AppStrings {
       _t('دون أن ترفع إصبعك، ثم اتركه عند السورة التي تريدها.', 'Then slide, and let go at any surah.');
   static String get slideDone => _t('وصلت!', 'You are there!');
   static String get slideMore => _t('هكذا تنتقل إلى أي مكان في المصحف.', 'This takes you anywhere in the mushaf.');
-  static String get notesTitle => _t('دوّن ما يلامس قلبك', 'Add your own notes');
+  static String get notesTitle => _t('ظلّل ودوّن ما يلامس قلبك', 'Highlight and take notes');
   static String get notesBody => _t(
-    'اكتب، أو أضف صورة، أو سجّل صوتك. تجد «$myNote» أسفل كل تفسير.',
-    'Write, add a photo or record your voice. “$myNote” is below every tafsir.',
+    'اضغط مطولاً على كلمات التفسير لتظليلها، وأضف كتابة أو صورة أو صوتاً في «$myNote».',
+    'Hold words in a tafsir to highlight them. Add text, photos or your voice in “$myNote”.',
   );
   static String get notesSample =>
       _t('أعود إلى هذه الآية كلما ضاق بي أمر.', 'I come back to this ayah when things get hard.');

@@ -16,6 +16,7 @@ import '../../domain/entities/mushaf_page.dart';
 import '../providers/quran_providers.dart';
 import '../widgets/mushaf_page_view.dart';
 import '../widgets/page_scrubber.dart';
+import '../widgets/page_turn_physics.dart';
 import '../widgets/reader_sheets.dart';
 import '../widgets/search_sheet.dart';
 
@@ -58,6 +59,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
   /// The page slider: the page it points at, and the page it was opened on
   /// (null while it is closed).
   final _scrubPage = ValueNotifier(1);
+  final _turn = PageTurn();
   int? _scrubOrigin;
 
   /// After a jump with the slider: the page to go back to, offered for a moment.
@@ -311,34 +313,39 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
                     ? EdgeInsets.zero
                     : EdgeInsets.only(top: _topInset + _barHeight - lift, bottom: _bottomInset + lift),
                 // The next page sits to the left, as in a printed mushaf, in English too.
-                child: Directionality(
-                  textDirection: TextDirection.rtl,
-                  child: PageView.builder(
-                    controller: _controller,
-                    physics: const _EasyPageTurnPhysics(),
-                    itemCount: MushafConfig.pageCount,
-                    onPageChanged: _onPageChanged,
-                    itemBuilder: (context, index) => LayoutBuilder(
-                      builder: (context, box) {
-                        final page = _PageFrame(
-                          pageNumber: index + 1,
-                          numberHandle: landscape
-                              ? (number) => _scrubHandle(behavior: HitTestBehavior.opaque, child: number)
-                              : null,
-                          child: MushafPageView(
+                child: MediaQuery(
+                  data: MediaQuery.of(context).copyWith(gestureSettings: PageTurnPhysics.gestures),
+                  child: Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: PageView.builder(
+                      controller: _controller,
+                      // Flutter's own snapping would override the physics below.
+                      pageSnapping: false,
+                      physics: PageTurnPhysics(_turn),
+                      itemCount: MushafConfig.pageCount,
+                      onPageChanged: _onPageChanged,
+                      itemBuilder: (context, index) => LayoutBuilder(
+                        builder: (context, box) {
+                          final page = _PageFrame(
                             pageNumber: index + 1,
-                            highlightedAyahId: _highlighted,
-                            onAyahLongPress: _openTafsir,
-                            onTap: _toggleFocus,
-                          ),
-                        );
-                        if (box.maxWidth <= box.maxHeight) return page;
-                        // Landscape: the page takes the full width at a readable size and
-                        // scrolls up and down, instead of shrinking to fit the short height.
-                        return SingleChildScrollView(
-                          child: SizedBox(height: box.maxWidth * _landscapePageAspect, child: page),
-                        );
-                      },
+                            numberHandle: landscape
+                                ? (number) => _scrubHandle(behavior: HitTestBehavior.opaque, child: number)
+                                : null,
+                            child: MushafPageView(
+                              pageNumber: index + 1,
+                              highlightedAyahId: _highlighted,
+                              onAyahLongPress: _openTafsir,
+                              onTap: _toggleFocus,
+                            ),
+                          );
+                          if (box.maxWidth <= box.maxHeight) return page;
+                          // Landscape: the page takes the full width at a readable size and
+                          // scrolls up and down, instead of shrinking to fit the short height.
+                          return SingleChildScrollView(
+                            child: SizedBox(height: box.maxWidth * _landscapePageAspect, child: page),
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ),
@@ -672,44 +679,4 @@ class _LongPressHint extends ConsumerWidget {
       ),
     );
   }
-}
-
-/// Page turns that follow the finger: any flick turns the page in its
-/// direction, however short. Only a slow drag that stops snaps back to the
-/// nearest page. (PageView's own physics turn the page only past halfway.)
-class _EasyPageTurnPhysics extends ScrollPhysics {
-  const _EasyPageTurnPhysics({super.parent});
-
-  /// Slower than this (logical px/s) counts as letting go, not a flick.
-  static const _flick = 80.0;
-
-  @override
-  _EasyPageTurnPhysics applyTo(ScrollPhysics? ancestor) => _EasyPageTurnPhysics(parent: buildParent(ancestor));
-
-  @override
-  double get minFlingVelocity => _flick;
-
-  @override
-  Simulation? createBallisticSimulation(ScrollMetrics position, double velocity) {
-    final atStart = velocity <= 0 && position.pixels <= position.minScrollExtent;
-    final atEnd = velocity >= 0 && position.pixels >= position.maxScrollExtent;
-    if (atStart || atEnd) return super.createBallisticSimulation(position, velocity);
-
-    final width = position.viewportDimension;
-    final page = position.pixels / width;
-    final double target;
-    if (velocity > _flick) {
-      target = page.floorToDouble() + 1;
-    } else if (velocity < -_flick) {
-      target = page.ceilToDouble() - 1;
-    } else {
-      target = page.roundToDouble();
-    }
-    final pixels = (target * width).clamp(position.minScrollExtent, position.maxScrollExtent);
-    if ((pixels - position.pixels).abs() < toleranceFor(position).distance) return null;
-    return ScrollSpringSimulation(spring, position.pixels, pixels, velocity, tolerance: toleranceFor(position));
-  }
-
-  @override
-  bool get allowImplicitScrolling => false;
 }
