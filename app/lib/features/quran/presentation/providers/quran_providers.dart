@@ -7,7 +7,6 @@ import '../../data/datasources/quran_local_data_source.dart';
 import '../../data/repositories/quran_repository_impl.dart';
 import '../../data/repositories/reading_position_repository_impl.dart';
 import '../../domain/entities/ayah.dart';
-import '../../domain/entities/hizb_start.dart';
 import '../../domain/entities/mushaf_page.dart';
 import '../../domain/entities/surah.dart';
 import '../../domain/repositories/quran_repository.dart';
@@ -28,8 +27,6 @@ final readingPositionRepositoryProvider = Provider<ReadingPositionRepository>(
 final searchQuranProvider = Provider((ref) => SearchQuran(ref.watch(quranRepositoryProvider)));
 
 final surahsProvider = FutureProvider<List<Surah>>((ref) => ref.watch(quranRepositoryProvider).getSurahs());
-
-final hizbStartsProvider = FutureProvider<List<HizbStart>>((ref) => ref.watch(quranRepositoryProvider).getHizbStarts());
 
 final bismillahProvider = FutureProvider<String>((ref) => ref.watch(quranRepositoryProvider).getBismillah());
 

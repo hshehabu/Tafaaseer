@@ -5,8 +5,8 @@ import '../../../../core/config/app_config.dart';
 import '../../../../core/domain/ayah_ref.dart';
 import '../../../../core/error/app_exception.dart';
 import '../../domain/entities/ayah.dart';
-import '../../domain/entities/hizb_start.dart';
 import '../../domain/entities/mushaf_page.dart';
+import '../../domain/entities/quarter_start.dart';
 import '../../domain/entities/quran_search.dart';
 import '../../domain/entities/surah.dart';
 import '../../domain/repositories/quran_repository.dart';
@@ -21,7 +21,7 @@ class QuranRepositoryImpl implements QuranRepository {
 
   // Small, immutable, read constantly: kept for the app's lifetime.
   List<Surah>? _surahs;
-  List<HizbStart>? _hizbStarts;
+  List<QuarterStart>? _quarterStarts;
   List<({int surah, int juz})>? _pageStarts;
   String? _bismillah;
 
@@ -45,8 +45,8 @@ class QuranRepositoryImpl implements QuranRepository {
   }
 
   @override
-  Future<List<HizbStart>> getHizbStarts() async =>
-      _hizbStarts ??= List.unmodifiable(_source.hizbStarts().map(QuranRowMappers.hizbStart));
+  List<QuarterStart> getQuarterStarts() =>
+      _quarterStarts ??= List.unmodifiable(_source.quarterStarts().map(QuranRowMappers.quarterStart));
 
   @override
   Future<String> getBismillah() async {
@@ -77,6 +77,14 @@ class QuranRepositoryImpl implements QuranRepository {
           if (_source.ayahWithSearchText(id) case final row?) _hit(row, query),
       ],
     );
+  }
+
+  @override
+  AyahHit? findInAyah(AyahRef ref, String query) {
+    final id = locate(ref)?.ayahId;
+    final row = id == null ? null : _source.ayahWithSearchText(id);
+    final hit = row == null ? null : _hit(row, query);
+    return hit == null || hit.words.isEmpty ? null : hit;
   }
 
   static AyahHit _hit(Row row, String query) {

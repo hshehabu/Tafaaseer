@@ -1,7 +1,7 @@
 import '../../../../core/domain/ayah_ref.dart';
 import '../entities/ayah.dart';
-import '../entities/hizb_start.dart';
 import '../entities/mushaf_page.dart';
+import '../entities/quarter_start.dart';
 import '../entities/quran_search.dart';
 import '../entities/surah.dart';
 
@@ -15,8 +15,8 @@ abstract interface class QuranRepository {
   /// By global id (1..6236); used to step to the next or previous ayah.
   Future<Ayah?> getAyahById(int id);
 
-  /// The 60 hizb starts, for the juz/hizb index.
-  Future<List<HizbStart>> getHizbStarts();
+  /// The 240 quarter starts, for the juz index. Read once.
+  List<QuarterStart> getQuarterStarts();
 
   /// The bismillah, taken from ayah 1:1 so it matches the mushaf text exactly.
   Future<String> getBismillah();
@@ -38,4 +38,7 @@ abstract interface class QuranRepository {
   /// Ayahs containing [query] (already folded with foldAyahText), in mushaf
   /// order: the first [limit] and the total. One pass over 6236 short texts.
   ({int total, List<AyahHit> hits}) searchAyahs(String query, {required int limit});
+
+  /// [query] (folded the same way) in the ayah at [ref]; null when it isn't there.
+  AyahHit? findInAyah(AyahRef ref, String query);
 }

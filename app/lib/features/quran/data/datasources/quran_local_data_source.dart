@@ -36,12 +36,12 @@ class QuranLocalDataSource {
       row['id'] as int,
   ];
 
-  /// First ayah of every hizb (60 rows).
-  ResultSet hizbStarts() => _db.select('''
-    SELECT a.hizb, a.juz, a.surah, a.ayah, s.name_ar
+  /// First ayah of every quarter (240 rows).
+  ResultSet quarterStarts() => _db.select('''
+    SELECT a.id, a.surah, a.ayah, a.text, a.juz, a.hizb, a.rub, a.page, a.sajda, s.name_ar
     FROM ayahs a JOIN surahs s ON s.id = a.surah
-    WHERE a.id IN (SELECT min(id) FROM ayahs GROUP BY hizb)
-    ORDER BY a.hizb
+    WHERE a.id IN (SELECT min(id) FROM ayahs GROUP BY rub)
+    ORDER BY a.id
   ''');
 
   /// Surah and juz of the first ayah of every page (604 rows). No ayah of the

@@ -156,7 +156,8 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
   }
 
   void _openScrubber() {
-    HapticFeedback.mediumImpact().ignore();
+    // The long-press vibration: some phones leave out the lighter ones.
+    HapticFeedback.vibrate().ignore();
     _scrubPage.value = _page;
     setState(() {
       _scrubOrigin = _page;
@@ -261,19 +262,17 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
     // The top only says where the reader is; every action is in the bottom bar.
     // In portrait it is a slim line in the space between the phone's clock and
     // the first line of the page, so it covers no text.
-    final title = _PageTitle(page: page, slim: !landscape, onTap: _openIndex);
+    // Landscape pages carry their own heading, which scrolls with the text.
     final bar = Padding(
-      padding: EdgeInsets.fromLTRB(16, landscape ? insets.top + 4 : _topInset, 16, 8),
+      padding: EdgeInsets.fromLTRB(16, _topInset, 16, 8),
       child: Center(
         heightFactor: 1,
         child: _scrubHandle(
-          child: landscape
-              ? SoftGlass(radius: 21, opacity: 0.86, child: title)
-              : Material(
-                  color: palette.canvas.withValues(alpha: 0.9),
-                  borderRadius: BorderRadius.circular(14),
-                  child: title,
-                ),
+          child: Material(
+            color: palette.canvas.withValues(alpha: 0.9),
+            borderRadius: BorderRadius.circular(14),
+            child: _PageTitle(page: page, onTap: _openIndex),
+          ),
         ),
       ),
     );
@@ -326,23 +325,26 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
                       onPageChanged: _onPageChanged,
                       itemBuilder: (context, index) => LayoutBuilder(
                         builder: (context, box) {
-                          final page = _PageFrame(
+                          final landscape = box.maxWidth > box.maxHeight;
+                          final page = MushafPageView(
                             pageNumber: index + 1,
-                            numberHandle: landscape
-                                ? (number) => _scrubHandle(behavior: HitTestBehavior.opaque, child: number)
-                                : null,
-                            child: MushafPageView(
-                              pageNumber: index + 1,
-                              highlightedAyahId: _highlighted,
-                              onAyahLongPress: _openTafsir,
-                              onTap: _toggleFocus,
-                            ),
+                            highlightedAyahId: _highlighted,
+                            onAyahLongPress: _openTafsir,
+                            onTap: _toggleFocus,
+                            fromTop: landscape,
                           );
-                          if (box.maxWidth <= box.maxHeight) return page;
-                          // Landscape: the page takes the full width at a readable size and
-                          // scrolls up and down, instead of shrinking to fit the short height.
-                          return SingleChildScrollView(
-                            child: SizedBox(height: box.maxWidth * _landscapePageAspect, child: page),
+                          if (!landscape) return _PageFrame(pageNumber: index + 1, child: page);
+                          return _WidePage(
+                            pageNumber: index + 1,
+                            top: _topInset,
+                            bottom: _bottomInset,
+                            margin: math.max(box.maxWidth * 0.08, math.max(insets.left, insets.right) + 8),
+                            // The app's own direction: the mushaf around it is always right to left.
+                            titleDirection: Directionality.of(this.context),
+                            onTap: _toggleFocus,
+                            onTitleTap: _openIndex,
+                            handle: (child) => _scrubHandle(behavior: HitTestBehavior.opaque, child: child),
+                            child: page,
                           );
                         },
                       ),
@@ -443,20 +445,21 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
                       : const SizedBox.shrink(),
                 ),
               ),
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: IgnorePointer(
-                  ignoring: _immersive,
-                  child: AnimatedSlide(
-                    offset: _immersive ? const Offset(0, -1) : Offset.zero,
-                    duration: animation,
-                    curve: Curves.easeOut,
-                    child: AnimatedOpacity(opacity: _immersive ? 0 : 1, duration: animation, child: bar),
+              if (!landscape)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: IgnorePointer(
+                    ignoring: _immersive,
+                    child: AnimatedSlide(
+                      offset: _immersive ? const Offset(0, -1) : Offset.zero,
+                      duration: animation,
+                      curve: Curves.easeOut,
+                      child: AnimatedOpacity(opacity: _immersive ? 0 : 1, duration: animation, child: bar),
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),
@@ -516,10 +519,12 @@ class _ReturnPill extends StatelessWidget {
 }
 
 class _PageTitle extends ConsumerWidget {
-  const _PageTitle({required this.page, required this.slim, required this.onTap});
+  const _PageTitle({required this.page, required this.onTap, this.wide = false});
 
   final MushafPage page;
-  final bool slim;
+
+  /// The name at one end and the juz and page at the other, over a landscape page.
+  final bool wide;
 
   /// Opens the index: the title is the way to move around the mushaf.
   final VoidCallback onTap;
@@ -532,7 +537,8 @@ class _PageTitle extends ConsumerWidget {
     // One line: the surah name and a small arrow (it opens the index), then the
     // juz and page in small muted text.
     final title = Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: wide ? MainAxisSize.max : MainAxisSize.min,
+      mainAxisAlignment: wide ? MainAxisAlignment.spaceBetween : MainAxisAlignment.start,
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
       children: [
@@ -541,15 +547,13 @@ class _PageTitle extends ConsumerWidget {
             name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: Theme.of(
-              context,
-            ).appBarTheme.titleTextStyle?.copyWith(fontSize: slim ? 15 : 17, height: slim ? 1.3 : null),
+            style: Theme.of(context).appBarTheme.titleTextStyle?.copyWith(fontSize: 15, height: 1.3),
           ),
         ),
         const SizedBox(width: 10),
         Text(
           AppStrings.joinFacts([AppStrings.juz(page.juz), AppStrings.pageShort(page.number)]),
-          style: TextStyle(fontSize: 12.5, height: slim ? 1.3 : null, color: palette.muted),
+          style: TextStyle(fontSize: 12.5, height: 1.3, color: palette.muted),
         ),
       ],
     );
@@ -560,7 +564,9 @@ class _PageTitle extends ConsumerWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(AppPalette.controlRadius),
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 14, vertical: slim ? 1 : 8),
+          padding: wide
+              ? const EdgeInsets.symmetric(vertical: 6)
+              : const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
           child: title,
         ),
       ),
@@ -568,36 +574,135 @@ class _PageTitle extends ConsumerWidget {
   }
 }
 
-/// Page margins and the page number under the text.
-/// Landscape pages are this many times as tall as they are wide (a printed
-/// Madani page is about 1.5), so the text keeps its portrait proportions.
-const _landscapePageAspect = 1.5;
-
-class _PageFrame extends StatelessWidget {
-  const _PageFrame({required this.pageNumber, required this.child, this.numberHandle});
+/// A landscape page, as in Ayah: the text fills the width at a large size,
+/// between calm margins, and scrolls up and down under its own heading.
+class _WidePage extends ConsumerWidget {
+  const _WidePage({
+    required this.pageNumber,
+    required this.top,
+    required this.bottom,
+    required this.margin,
+    required this.titleDirection,
+    required this.onTap,
+    required this.onTitleTap,
+    required this.handle,
+    required this.child,
+  });
 
   final int pageNumber;
+
+  /// The phone's status and navigation bars, whether or not they are showing.
+  final double top;
+  final double bottom;
+  final double margin;
+  final TextDirection titleDirection;
+
+  /// A tap in the margins does what a tap on the text does.
+  final VoidCallback onTap;
+  final VoidCallback onTitleTap;
+
+  /// Makes the heading and the page number something to hold, for the page slider.
+  final Widget Function(Widget child) handle;
   final Widget child;
 
-  /// Makes the page number something to hold.
-  final Widget Function(Widget number)? numberHandle;
+  /// The height of the 15 lines for a text width of 1: just enough that the
+  /// width, not the height, sets the font size.
+  static const _aspect = 1.85;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final page = ref.watch(mushafPageProvider(pageNumber));
+    return _PageEdge(
+      pageNumber: pageNumber,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(margin, top, margin, bottom + 8),
+          child: Column(
+            children: [
+              Directionality(
+                textDirection: titleDirection,
+                child: handle(_PageTitle(page: page, wide: true, onTap: onTitleTap)),
+              ),
+              LayoutBuilder(
+                builder: (context, box) => ClipRect(
+                  // The two opening pages have fewer lines, and end after them.
+                  clipBehavior: page.isOpening ? Clip.hardEdge : Clip.none,
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    heightFactor: page.isOpening ? page.lines.length / MushafConfig.linesPerPage : 1,
+                    child: SizedBox(height: box.maxWidth * _aspect, child: child),
+                  ),
+                ),
+              ),
+              handle(Padding(padding: const EdgeInsets.fromLTRB(40, 8, 40, 14), child: _PageNumber(pageNumber))),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The page number, on a faint capsule: it can be held.
+class _PageNumber extends StatelessWidget {
+  const _PageNumber(this.number);
+
+  final int number;
 
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    // The stacked page edges of a mushaf, on each page's outer edge: odd pages
-    // sit on the right of a spread, so their outer edge is on the right; even
-    // pages on the left. The lines move with the page during a swipe.
-    final boundOnLeft = pageNumber.isEven;
-    // A faint capsule: the number can be held.
-    final number = Container(
+    return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(color: palette.controlSurface, borderRadius: BorderRadius.circular(10)),
-      child: Text(AppStrings.n(pageNumber), style: TextStyle(fontSize: 13, color: palette.muted)),
+      child: Text(AppStrings.n(number), style: TextStyle(fontSize: 13, color: palette.muted)),
     );
+  }
+}
+
+/// Page margins and the page number under the text.
+class _PageFrame extends StatelessWidget {
+  const _PageFrame({required this.pageNumber, required this.child});
+
+  final int pageNumber;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return _PageEdge(
+      pageNumber: pageNumber,
+      child: Padding(
+        // Narrow side margins, as in Tarteel: the width sets the mushaf font size.
+        padding: const EdgeInsets.fromLTRB(6, 8, 6, 2),
+        child: Column(
+          children: [
+            Expanded(child: child),
+            const SizedBox(height: 4),
+            _PageNumber(pageNumber),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The stacked page edges of a mushaf, on each page's outer edge: odd pages
+/// sit on the right of a spread, so their outer edge is on the right; even
+/// pages on the left. The lines move with the page during a swipe.
+class _PageEdge extends StatelessWidget {
+  const _PageEdge({required this.pageNumber, required this.child});
+
+  final int pageNumber;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final boundOnLeft = pageNumber.isEven;
     final edge = SizedBox(
       width: 4,
-      child: CustomPaint(painter: _PageEdgePainter(palette.border.withValues(alpha: 0.5))),
+      child: CustomPaint(painter: _PageEdgePainter(AppPalette.of(context).border.withValues(alpha: 0.5))),
     );
     return Directionality(
       textDirection: TextDirection.ltr,
@@ -606,21 +711,7 @@ class _PageFrame extends StatelessWidget {
         children: [
           if (boundOnLeft) edge,
           Expanded(
-            child: Directionality(
-              textDirection: TextDirection.rtl,
-              child: Padding(
-                // Narrow side margins, as in Tarteel: the width sets the mushaf font size.
-                padding: const EdgeInsets.fromLTRB(6, 8, 6, 2),
-                child: Column(
-                  children: [
-                    Expanded(child: child),
-                    const SizedBox(height: 4),
-                    numberHandle?.call(Padding(padding: const EdgeInsets.fromLTRB(40, 8, 40, 14), child: number)) ??
-                        number,
-                  ],
-                ),
-              ),
-            ),
+            child: Directionality(textDirection: TextDirection.rtl, child: child),
           ),
           if (!boundOnLeft) edge,
         ],

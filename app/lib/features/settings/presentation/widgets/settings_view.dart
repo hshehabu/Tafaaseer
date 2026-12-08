@@ -48,6 +48,7 @@ class SettingsView extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 12),
+        ListTile(title: Text(AppStrings.readingPreferences, style: theme.textTheme.titleSmall)),
         TafsirSizeSlider(
           settings: settings,
           onChanged: (v) => settingsController.update((c) => c.copyWith(tafsirFontSize: v)),
@@ -71,15 +72,10 @@ class SettingsView extends ConsumerWidget {
           value: settings.hideIsnad,
           onChanged: (v) => settingsController.update((c) => c.copyWith(hideIsnad: v)),
         ),
-        const Divider(height: 32),
         ListTile(
-          leading: const Icon(Icons.waving_hand_outlined),
           title: Text(AppStrings.showIntro),
+          trailing: const Icon(Icons.chevron_right_rounded),
           onTap: onShowIntro,
-        ),
-        ListTile(
-          title: Text(AppStrings.sources, style: theme.textTheme.titleSmall),
-          subtitle: Padding(padding: const EdgeInsets.only(top: 8), child: Text(AppStrings.sourcesBody)),
         ),
       ],
     );

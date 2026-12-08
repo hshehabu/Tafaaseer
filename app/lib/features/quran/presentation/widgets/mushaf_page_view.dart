@@ -8,6 +8,7 @@ import '../../../../core/config/app_config.dart';
 import '../../../../core/fonts/quran_font_loader.dart';
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/theme/app_palette.dart';
+import '../../../../core/widgets/quran_text.dart';
 import '../../domain/entities/mushaf_page.dart';
 import '../../domain/entities/surah.dart';
 import '../providers/quran_providers.dart';
@@ -24,6 +25,7 @@ class MushafPageView extends ConsumerStatefulWidget {
     required this.highlightedAyahId,
     required this.onAyahLongPress,
     this.onTap,
+    this.fromTop = false,
   });
 
   final int pageNumber;
@@ -33,18 +35,28 @@ class MushafPageView extends ConsumerStatefulWidget {
   /// A plain tap anywhere on the page (the reader uses it to show or hide its bar).
   final VoidCallback? onTap;
 
+  /// The two short opening pages start at the top instead of sitting in the middle.
+  final bool fromTop;
+
   @override
   ConsumerState<MushafPageView> createState() => _MushafPageViewState();
 }
 
 class _MushafPageViewState extends ConsumerState<MushafPageView> {
   _PageLayout _layoutFor(MushafPage page, Size size, AppPalette palette, String bismillah, List<Surah> surahs) {
-    final key = _LayoutCache.key(page.number, size, palette, bismillah);
+    final key = _LayoutCache.key(page.number, size, palette, bismillah, widget.fromTop);
     final layout =
         _LayoutCache.get(key) ??
         _LayoutCache.put(
           key,
-          _PageLayout(page: page, size: size, palette: palette, bismillah: bismillah, surahs: surahs),
+          _PageLayout(
+            page: page,
+            size: size,
+            palette: palette,
+            bismillah: bismillah,
+            fromTop: widget.fromTop,
+            surahs: surahs,
+          ),
         );
     _prepareNeighbours(page.number, size, palette, bismillah, surahs);
     return layout;
@@ -56,16 +68,17 @@ class _MushafPageViewState extends ConsumerState<MushafPageView> {
   /// a swipe, that is a visible stutter.
   void _prepareNeighbours(int number, Size size, AppPalette palette, String bismillah, List<Surah> surahs) {
     final repository = ref.read(quranRepositoryProvider);
+    final fromTop = widget.fromTop;
     for (final n in [number + 1, number - 1]) {
       if (n < 1 || n > MushafConfig.pageCount) continue;
-      final key = _LayoutCache.key(n, size, palette, bismillah);
+      final key = _LayoutCache.key(n, size, palette, bismillah, fromTop);
       if (_LayoutCache.contains(key)) continue;
       SchedulerBinding.instance.scheduleTask(() {
         if (_LayoutCache.contains(key)) return;
         final page = repository.getPage(n);
         _LayoutCache.put(
           key,
-          _PageLayout(page: page, size: size, palette: palette, bismillah: bismillah, surahs: surahs),
+          _PageLayout(page: page, size: size, palette: palette, bismillah: bismillah, fromTop: fromTop, surahs: surahs),
         );
       }, Priority.idle);
     }
@@ -107,8 +120,8 @@ abstract final class _LayoutCache {
   static const _capacity = 7;
   static final _entries = <String, _PageLayout>{}; // insertion-ordered: oldest first
 
-  static String key(int page, Size size, AppPalette palette, String bismillah) =>
-      '$page|${size.width}|${size.height}|${identityHashCode(palette)}|${bismillah.hashCode}';
+  static String key(int page, Size size, AppPalette palette, String bismillah, bool fromTop) =>
+      '$page|${size.width}|${size.height}|${identityHashCode(palette)}|${bismillah.hashCode}|$fromTop';
 
   static bool contains(String key) => _entries.containsKey(key);
 
@@ -136,6 +149,7 @@ class _PageLayout {
     required this.size,
     required this.palette,
     required this.bismillah,
+    required this.fromTop,
     required List<Surah> surahs,
   }) {
     _build(surahs);
@@ -145,6 +159,7 @@ class _PageLayout {
   final Size size;
   final AppPalette palette;
   final String bismillah;
+  final bool fromTop;
 
   late final double lineHeight;
   late final double fontSize;
@@ -159,6 +174,7 @@ class _PageLayout {
     fontSize: size,
     height: 1,
     color: palette.mushafInk,
+    shadows: MushafText.ink(size, palette.mushafInk),
   );
 
   TextPainter _painter(String text, TextStyle style) => TextPainter(
@@ -170,7 +186,7 @@ class _PageLayout {
   void _build(List<Surah> surahs) {
     lineHeight = size.height / MushafConfig.linesPerPage;
     // Each ayah line is measured once at the base size, to pick the page's font size.
-    final base = math.min(lineHeight / 1.75, size.width / MushafFontScale.typicalLinePerFontPx);
+    final base = math.min(lineHeight / 1.75, size.width * _larger / MushafFontScale.typicalLinePerFontPx);
     final baseStyle = _quranStyle(base);
     final widthAtBase = <MushafLine, double>{
       for (final line in page.lines.where((l) => l.kind == MushafLineKind.ayah))
@@ -178,10 +194,9 @@ class _PageLayout {
     };
     fontSize = _pageFontSize(base, widthAtBase.values.toList());
     // The two opening pages have fewer lines; they sit in the middle.
-    top = page.isOpening ? (size.height - page.lines.length * lineHeight) / 2 : 0;
+    top = page.isOpening && !fromTop ? (size.height - page.lines.length * lineHeight) / 2 : 0;
 
     final style = _quranStyle(fontSize);
-    final spaceWidth = _measure(' ', style);
     final labels = <String>[];
 
     for (var i = 0; i < page.lines.length; i++) {
@@ -189,7 +204,7 @@ class _PageLayout {
       final y = top + i * lineHeight;
       switch (line.kind) {
         case MushafLineKind.ayah:
-          _placeLine(line, y, style, spaceWidth);
+          _placeLine(line, y, style);
           labels.add(line.words.map((w) => w.text).join(' '));
         case MushafLineKind.surahTitle:
           final name = line.surah <= surahs.length ? surahs[line.surah - 1].nameAr : '';
@@ -273,7 +288,7 @@ class _PageLayout {
     if (page.isOpening || widths.length < 4) return base;
     widths.sort();
     final typical = widths[(widths.length * _typicalQuantile).floor().clamp(0, widths.length - 1)];
-    final fitted = base * size.width / typical;
+    final fitted = base * size.width * _larger / typical;
     return math.min(fitted.clamp(base * 0.94, base * 1.08), heightLimit);
   }
 
@@ -284,45 +299,43 @@ class _PageLayout {
     return width;
   }
 
-  void _placeLine(MushafLine line, double y, TextStyle style, double spaceWidth) {
+  /// Fits a line as the print does: words close together, and on a crowded
+  /// line slightly narrower letters, so the text can be as tall as possible.
+  void _placeLine(MushafLine line, double y, TextStyle style) {
+    var fontSize = style.fontSize!;
     var painters = [for (final w in line.words) _painter(w.text, style)];
-    var natural = painters.fold<double>(0, (sum, p) => sum + p.width) + spaceWidth * (painters.length - 1);
-    var space = spaceWidth;
+    final gaps = painters.length - 1;
+    double letters() => painters.fold(0, (sum, p) => sum + p.width);
 
-    if (natural > size.width && painters.length > 1) {
-      // A wide line: first tighten the spaces (down to half of normal, so an ayah mark never touches a word)...
-      final wordsWidth = natural - space * (painters.length - 1);
-      space = math.max(space * 0.5, (size.width - wordsWidth) / (painters.length - 1));
-      natural = wordsWidth + space * (painters.length - 1);
-    }
-    if (natural > size.width) {
-      // ...and only if that is not enough, shrink this one line a little.
+    var narrow = (size.width - gaps * _tightGap * fontSize) / letters();
+    if (narrow < _narrowest) {
+      // The few widest lines of the mushaf are a little smaller too.
       for (final p in painters) {
         p.dispose();
       }
-      final shrunk = _quranStyle(style.fontSize! * size.width / natural * 0.995);
-      painters = [for (final w in line.words) _painter(w.text, shrunk)];
-      final wordsWidth = painters.fold<double>(0, (sum, p) => sum + p.width);
-      space = painters.length > 1 ? (size.width - wordsWidth) / (painters.length - 1) : 0;
-      natural = wordsWidth + space * (painters.length - 1);
+      fontSize *= narrow / _narrowest;
+      painters = [for (final w in line.words) _painter(w.text, _quranStyle(fontSize))];
+      narrow = _narrowest;
     }
+    narrow = math.min(narrow, 1);
+    final wordsWidth = letters() * narrow;
 
     // Short lines (the end of a surah, the last page) are centred as in print; the rest are justified
     // by spreading the extra width over the gaps. Letters are never stretched.
-    final centred = page.isOpening || painters.length < 2 || natural < size.width * 0.6;
-    final gap = centred ? space : (size.width - (natural - space * (painters.length - 1))) / (painters.length - 1);
-    final lineWidth = centred ? natural : size.width;
+    final natural = wordsWidth + gaps * _normalGap * fontSize;
+    final centred = page.isOpening && natural < size.width || gaps == 0 || natural < size.width * 0.6;
+    final gap = centred ? _normalGap * fontSize : (size.width - wordsWidth) / gaps;
     // Right to left: the first word starts at the right edge of the line.
-    var x = (size.width + lineWidth) / 2;
+    var x = centred ? (size.width + natural) / 2 : size.width;
     for (var i = 0; i < painters.length; i++) {
-      final p = painters[i];
-      x -= p.width;
+      final width = painters[i].width * narrow;
+      x -= width;
       words.add(
         _PlacedWord(
           word: line.words[i],
-          painter: p,
-          rect: Rect.fromLTWH(x, y, p.width, lineHeight),
-          joinRight: i > 0 && line.words[i - 1].ayahId == line.words[i].ayahId ? gap : 0,
+          painter: painters[i],
+          rect: Rect.fromLTWH(x, y, width, lineHeight),
+          narrow: narrow,
         ),
       );
       x -= gap;
@@ -363,15 +376,14 @@ class _PageLayout {
 
 /// One word, its painter, and where it is on the page.
 class _PlacedWord {
-  _PlacedWord({required this.word, required this.painter, required this.rect, required this.joinRight});
+  _PlacedWord({required this.word, required this.painter, required this.rect, required this.narrow});
 
   final MushafWord word;
   final TextPainter painter;
   final Rect rect;
 
-  /// The gap to the word on the right when that word is in the same ayah, so
-  /// a highlight runs on without breaks; 0 otherwise.
-  final double joinRight;
+  /// How much narrower than the font its letters are drawn (1: not at all).
+  final double narrow;
 }
 
 /// A title or bismillah line: painters drawn centred on top of each other.
@@ -425,7 +437,12 @@ class _PagePainter extends CustomPainter {
 
     for (final w in layout.words) {
       final p = w.painter;
-      p.paint(canvas, Offset(w.rect.left, w.rect.top + (lh - p.height) / 2));
+      canvas
+        ..save()
+        ..translate(w.rect.left, w.rect.top + (lh - p.height) / 2)
+        ..scale(w.narrow, 1);
+      p.paint(canvas, Offset.zero);
+      canvas.restore();
     }
 
     for (final d in layout.decorations) {
@@ -465,9 +482,19 @@ class _PagePainter extends CustomPainter {
   bool shouldRepaint(_PagePainter old) => old.layout != layout || old.highlightedAyahId != highlightedAyahId;
 }
 
-/// The line width the font is sized for, as a quantile of all lines (0.75:
-/// wider lines tighten their gaps, and only the widest few shrink a little).
+/// The line width the font is sized for, as a quantile of all lines.
 const _typicalQuantile = 0.75;
+
+/// How much larger the text is than that line would allow with the font's own
+/// wide spaces: the room comes from closer words and narrower letters.
+const _larger = 1.17;
+
+/// Gaps between words, per font pixel.
+const _tightGap = 0.13;
+const _normalGap = 0.17;
+
+/// Letters are never drawn narrower than this.
+const _narrowest = 0.85;
 
 /// How wide a typical mushaf line is per pixel of font size, measured once
 /// with the real font, so every page starts from the same font size.
@@ -479,8 +506,7 @@ abstract final class MushafFontScale {
 
   /// Call once, before the first page is drawn, with a few ordinary pages.
   /// The font is sized for the 75th-percentile line (measured over the whole
-  /// mushaf: median 16.2, p75 17.4, p99 20.4 font-px). Wider lines tighten
-  /// their spaces, and only the widest few shrink a little.
+  /// mushaf: median 16.2, p75 17.4, p99 20.4 font-px).
   static void measure(Iterable<MushafPage> samples) {
     if (_typicalLinePerFontPx != null) return;
     const probe = 100.0;

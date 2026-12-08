@@ -331,7 +331,7 @@ class _TryItState extends ConsumerState<_TryIt> with AutomaticKeepAliveClientMix
               color: _pressed ? palette.secondaryNeutral : palette.controlSurface,
               borderRadius: BorderRadius.circular(AppPalette.cardRadius),
             ),
-            child: QuranText(sample?.ayah ?? '', fontSize: 27, textAlign: TextAlign.center, color: palette.mushafInk),
+            child: MushafText(sample?.ayah ?? '', fontSize: 28, color: palette.mushafInk),
           ),
         ),
         const SizedBox(height: 12),
@@ -412,7 +412,7 @@ class _SlideState extends ConsumerState<_Slide> with AutomaticKeepAliveClientMix
   }
 
   void _start() {
-    HapticFeedback.mediumImpact().ignore();
+    HapticFeedback.vibrate().ignore();
     _pointed.value = _page;
     setState(() => _open = true);
   }
@@ -577,12 +577,7 @@ class _Notes extends ConsumerWidget {
           ),
           child: Column(
             children: [
-              QuranText(
-                ref.watch(_sampleProvider).value?.ayah ?? '',
-                fontSize: 22,
-                textAlign: TextAlign.center,
-                color: palette.mushafInk,
-              ),
+              MushafText(ref.watch(_sampleProvider).value?.ayah ?? '', fontSize: 23, color: palette.mushafInk),
               piece(
                 1,
                 Icons.border_color_outlined,

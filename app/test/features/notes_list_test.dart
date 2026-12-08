@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tafaseer/core/arabic/arabic_text.dart';
+import 'package:tafaseer/core/database/database_providers.dart';
 import 'package:tafaseer/core/domain/ayah_ref.dart';
 import 'package:tafaseer/core/l10n/app_strings.dart';
 import 'package:tafaseer/core/storage/preferences_provider.dart';
@@ -11,6 +12,7 @@ import 'package:tafaseer/features/notes/presentation/widgets/notes_list.dart';
 import 'package:tafaseer/features/quran/domain/entities/surah.dart';
 import 'package:tafaseer/features/quran/presentation/providers/quran_providers.dart';
 
+import '../helpers/content_db_fixture.dart';
 import '../helpers/test_preferences.dart';
 
 Surah _surah(int id, String name) => Surah(
@@ -44,9 +46,12 @@ void main() {
 
   testWidgets('notes are grouped by surah, searchable, and open on tap', (tester) async {
     final prefs = await createTestPreferences();
+    final db = openFixtureDatabase();
+    addTearDown(db.close);
     final container = ProviderContainer(
       overrides: [
         preferencesProvider.overrideWithValue(prefs),
+        readyContentDatabaseProvider.overrideWithValue(db),
         surahsProvider.overrideWith((ref) async => [_surah(1, 'الفاتحة'), _surah(2, 'البقرة')]),
         ayahByRefProvider.overrideWith((ref, _) async => null),
       ],
@@ -86,5 +91,22 @@ void main() {
 
     await tester.tap(find.text(AppStrings.ayahLabel(255)));
     expect(opened, const AyahRef(2, 255));
+
+    // And by the ayah itself: its place, or its own words.
+    container.read(notesProvider.notifier).write(const AyahRef(1, 1), 'x');
+    for (final (query, ayahs) in [
+      ('2:255', [255]),
+      ('البقرة ٢', [2]),
+      ('page 1', [1, 2]),
+      ('baqara', [2, 255]),
+      ('الرحمن', [1]),
+    ]) {
+      await tester.enterText(find.byType(TextField), query);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('الآية '), findsNWidgets(ayahs.length), reason: query);
+      for (final n in ayahs) {
+        expect(find.text(AppStrings.ayahLabel(n)), findsOneWidget, reason: query);
+      }
+    }
   });
 }

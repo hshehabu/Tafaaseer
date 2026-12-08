@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/arabic/arabic_text.dart';
 import '../../../../core/domain/ayah_ref.dart';
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/logging/app_log.dart';
@@ -13,6 +12,7 @@ import '../../../../core/widgets/quran_text.dart';
 import '../../domain/entities/quran_search.dart';
 import '../../domain/entities/surah.dart';
 import '../providers/quran_providers.dart';
+import 'marked_ayah_text.dart';
 import 'surah_list.dart';
 
 /// Where a search result leads. [highlight] marks the ayah on its page; a
@@ -366,37 +366,6 @@ class _AyahCard extends StatelessWidget {
   final String surahName;
   final VoidCallback onTap;
 
-  /// The mushaf text, starting a few words before the match when that is far
-  /// into a long ayah, so the match is always on the card.
-  TextSpan _text(AppPalette palette) {
-    final tokens = hit.ayah.text.split(RegExp(r'\s+'));
-    // Positions count words only: not the ayah number, nor a ۞ on its own.
-    final wordOf = <int?>[];
-    var count = 0;
-    for (final t in tokens) {
-      final letters = foldAyahText(t);
-      wordOf.add(letters.isEmpty || int.tryParse(letters) != null ? null : count++);
-    }
-    if (count != hit.wordCount || hit.words.isEmpty) return TextSpan(text: hit.ayah.text);
-    final first = wordOf.indexWhere(hit.words.contains);
-    final from = first > 9 ? first - 4 : 0;
-    final mark = TextStyle(color: palette.primary);
-    return TextSpan(
-      children: [
-        if (from > 0) const TextSpan(text: '… '),
-        for (var i = from; i < tokens.length; i++) ...[
-          if (i > from)
-            TextSpan(
-              // The ayah number stays on the line of the last word.
-              text: wordOf[i] == null && i == tokens.length - 1 ? '\u00A0' : ' ',
-              style: hit.words.contains(wordOf[i]) && hit.words.contains(wordOf[i - 1]) ? mark : null,
-            ),
-          TextSpan(text: tokens[i], style: hit.words.contains(wordOf[i]) ? mark : null),
-        ],
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
@@ -425,7 +394,7 @@ class _AyahCard extends StatelessWidget {
                   ],
                 ),
                 Text.rich(
-                  _text(palette),
+                  markedAyahText(hit, palette.primary),
                   textDirection: TextDirection.rtl,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,

@@ -20,6 +20,8 @@ class SearchQuran {
   static final _number = RegExp(r'^\d+$');
   static final _pair = RegExp(r'^(\d+)\s*[:/\-,.،\s]\s*(\d+)$');
   static final _named = RegExp(r'^(.*?)\s*(\d+)$');
+  static final _trailingMarks = RegExp(r'[\s.:،,]+$');
+  static final _ayahWord = RegExp(r'\s*(الايه|ايه|ayah|aya|verse)$');
   static final _arabicLetter = RegExp('[ء-ي]');
 
   static const _pageWords = {'صفحه', 'الصفحه', 'ص', 'page', 'p', 'pg'};
@@ -37,7 +39,7 @@ class SearchQuran {
     if (_number.hasMatch(query)) {
       final n = int.tryParse(query) ?? 0;
       return QuranSearchResult(
-        places: [..._page(n), ...await _juz(n), ...await _hizb(n)],
+        places: [..._page(n), ..._juz(n), ..._hizb(n)],
         surahs: [
           for (final s in surahs)
             if (s.id == n) s,
@@ -45,16 +47,15 @@ class SearchQuran {
       );
     }
     if (_named.firstMatch(query) case final m?) {
-      final word = m[1]!.replaceAll(RegExp(r'[\s.:،,]+$'), '');
+      final word = m[1]!.replaceAll(_trailingMarks, '');
       final n = int.tryParse(m[2]!) ?? 0;
       return QuranSearchResult(
         places: [
           if (_pageWords.contains(word)) ..._page(n),
-          if (_juzWords.contains(word)) ...await _juz(n),
-          if (_hizbWords.contains(word)) ...await _hizb(n),
+          if (_juzWords.contains(word)) ..._juz(n),
+          if (_hizbWords.contains(word)) ..._hizb(n),
           // "الكهف ١٠", "سورة الكهف آية ١٠", "kahf 10"
-          for (final s in _byName(surahs, word.replaceFirst(RegExp(r'\s*(الايه|ايه|ayah|aya|verse)$'), '')))
-            ..._ayah(s.id, n),
+          for (final s in _byName(surahs, word.replaceFirst(_ayahWord, ''))) ..._ayah(s.id, n),
         ],
       );
     }
@@ -74,14 +75,56 @@ class SearchQuran {
       ? const []
       : [(kind: PlaceKind.page, number: n, ref: _repository.getPage(n).firstAyah)];
 
-  Future<List<SearchPlace>> _juz(int n) async {
-    final start = (await _repository.getHizbStarts()).where((h) => h.juz == n).firstOrNull;
-    return [if (start != null) (kind: PlaceKind.juz, number: n, ref: start.ref)];
+  List<SearchPlace> _juz(int n) {
+    final start = _repository.getQuarterStarts().where((q) => q.juz == n).firstOrNull;
+    return [if (start != null) (kind: PlaceKind.juz, number: n, ref: start.ayah.ref)];
   }
 
-  Future<List<SearchPlace>> _hizb(int n) async {
-    final start = (await _repository.getHizbStarts()).where((h) => h.hizb == n).firstOrNull;
-    return [if (start != null) (kind: PlaceKind.hizb, number: n, ref: start.ref)];
+  List<SearchPlace> _hizb(int n) {
+    final start = _repository.getQuarterStarts().where((q) => q.hizb == n).firstOrNull;
+    return [if (start != null) (kind: PlaceKind.hizb, number: n, ref: start.ayah.ref)];
+  }
+
+  /// The same search over ayahs the reader already has (their notes): tells
+  /// whether an ayah matches [input], and which of its words do. A number
+  /// alone is a surah, an ayah or a page.
+  ({bool matches, AyahHit? hit}) Function(AyahRef ref) matcher(String input, List<Surah> surahs) {
+    final query = foldAyahText(input).toLowerCase();
+    ({bool matches, AyahHit? hit}) Function(AyahRef) where(bool Function(AyahRef ref) test) =>
+        (ref) => (matches: test(ref), hit: null);
+    bool onPage(AyahRef ref, int n) => _repository.locate(ref)?.page == n;
+
+    if (query.isEmpty) return where((_) => false);
+    if (_pair.firstMatch(query) case final m?) {
+      final wanted = AyahRef(int.parse(m[1]!), int.parse(m[2]!));
+      return where((ref) => ref == wanted);
+    }
+    if (int.tryParse(query) case final n?) return where((ref) => ref.surah == n || ref.ayah == n || onPage(ref, n));
+    if (_named.firstMatch(query) case final m?) {
+      final word = m[1]!.replaceAll(_trailingMarks, '');
+      final n = int.tryParse(m[2]!) ?? 0;
+      if (_pageWords.contains(word)) return where((ref) => onPage(ref, n));
+      final juz = _juzWords.contains(word);
+      if (juz || _hizbWords.contains(word)) {
+        final quarters = _repository.getQuarterStarts();
+        return where((ref) {
+          final id = _repository.locate(ref)?.ayahId;
+          if (id == null) return false;
+          final quarter = quarters.lastWhere((q) => q.ayah.id <= id);
+          return (juz ? quarter.juz : quarter.hizb) == n;
+        });
+      }
+      // "الكهف ١٠", or "آية ١٠" in any surah.
+      final name = word.replaceFirst(_ayahWord, '');
+      final named = {for (final s in _byName(surahs, name)) s.id};
+      return where((ref) => ref.ayah == n && (name.isEmpty || named.contains(ref.surah)));
+    }
+    final named = {for (final s in _byName(surahs, query)) s.id};
+    final words = _arabicLetter.allMatches(query).length >= 2;
+    return (ref) {
+      final hit = words ? _repository.findInAyah(ref, query) : null;
+      return (matches: hit != null || named.contains(ref.surah), hit: hit);
+    };
   }
 
   /// Exact names first ("ق", "النور"), then names that start with or contain the query.

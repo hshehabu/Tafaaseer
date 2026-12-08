@@ -38,9 +38,9 @@ void main() {
     expect(await repo.getBismillah(), 'بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ');
   });
 
-  test('hizb starts', () async {
-    final hizbs = await repo.getHizbStarts();
-    expect(hizbs.map((h) => (h.hizb, h.ref)), [(1, const AyahRef(1, 1)), (2, const AyahRef(3, 1))]);
+  test('quarter starts', () {
+    final quarters = repo.getQuarterStarts();
+    expect(quarters.map((q) => (q.number, q.ayah.ref)), [(1, const AyahRef(1, 1)), (2, const AyahRef(3, 1))]);
   });
 
   group('mushaf pages', () {

@@ -10,15 +10,18 @@ import '../../../../core/domain/ayah_ref.dart';
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/theme/app_palette.dart';
 import '../../../../core/widgets/quran_text.dart';
+import '../../../quran/domain/entities/quran_search.dart';
 import '../../../quran/domain/entities/surah.dart';
 import '../../../quran/presentation/providers/quran_providers.dart';
+import '../../../quran/presentation/widgets/marked_ayah_text.dart';
 import '../../domain/note_attachments.dart';
 import '../../domain/note_body.dart';
 import '../providers/note_photos_providers.dart';
 import '../providers/notes_providers.dart';
 
 /// Every ayah the reader wrote a note on, grouped by surah in mushaf order,
-/// with a search over the note text and the surah names. Tapping a note opens
+/// with a search over the note text and the ayahs themselves: their words,
+/// surah, number, page or juz, as in the mushaf search. Tapping a note opens
 /// that ayah with the note in front, so nobody has to page through ayahs to
 /// find what they wrote.
 class NotesList extends ConsumerStatefulWidget {
@@ -54,12 +57,13 @@ class _NotesListState extends ConsumerState<NotesList> {
     if (notes.isEmpty) return const _EmptyNotes();
 
     final query = foldForSearch(_query.trim());
-    bool matches(AyahRef ref, String text) {
-      if (query.isEmpty) return true;
-      if (foldForSearch(text).toLowerCase().contains(query.toLowerCase())) return true;
-      if (ref.surah <= surahs.length && foldForSearch(surahs[ref.surah - 1].nameAr).contains(query)) return true;
-      if (AppStrings.surahName(ref.surah, '').toLowerCase().contains(query.toLowerCase())) return true;
-      return int.tryParse(query) == ref.surah;
+    final hits = <AyahRef, AyahHit>{};
+    final search = query.isEmpty ? null : ref.read(searchQuranProvider).matcher(_query, surahs);
+    bool matches(AyahRef ayah, String text) {
+      if (search == null) return true;
+      final found = search(ayah);
+      if (found.hit case final hit?) hits[ayah] = hit;
+      return found.matches || foldForSearch(text).toLowerCase().contains(query.toLowerCase());
     }
 
     // Mushaf order, grouped by surah.
@@ -133,6 +137,7 @@ class _NotesListState extends ConsumerState<NotesList> {
                           note: items[i].value,
                           photos: photos[items[i].key] ?? const [],
                           query: query,
+                          hit: hits[items[i].key],
                           onTap: () => widget.onOpenNote(items[i].key),
                         ),
                       ),
@@ -185,6 +190,7 @@ class _NoteCard extends ConsumerWidget {
     required this.note,
     required this.photos,
     required this.query,
+    required this.hit,
     required this.onTap,
   });
 
@@ -192,6 +198,9 @@ class _NoteCard extends ConsumerWidget {
   final String note;
   final List<String> photos;
   final String query;
+
+  /// The searched words, when they are in the ayah itself.
+  final AyahHit? hit;
   final VoidCallback onTap;
 
   @override
@@ -232,7 +241,15 @@ class _NoteCard extends ConsumerWidget {
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: ayahText == null
+                      child: hit != null
+                          ? Text.rich(
+                              markedAyahText(hit!, palette.primary, room: 2, before: 1),
+                              textDirection: TextDirection.rtl,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: QuranText.style(fontSize: 16, color: palette.muted),
+                            )
+                          : ayahText == null
                           ? const SizedBox(height: 24)
                           : QuranText(ayahText, fontSize: 16, maxLines: 1, color: palette.muted),
                     ),

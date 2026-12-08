@@ -31,7 +31,7 @@ abstract final class AppStrings {
         }
       : arabic;
 
-  static String get appName => _t('تفاسير', 'Tafaseer');
+  static String get appName => _t('تفاسير', 'Tafaaseer');
 
   // Startup
   static String get preparing => _t('جارٍ تجهيز المصحف والتفاسير…', 'Preparing the mushaf and tafsirs…');
@@ -87,8 +87,7 @@ abstract final class AppStrings {
   static String get openIndex => _t('فهرس السور والأجزاء وملاحظاتي', 'Index of surahs, juz and my notes');
   static String get meccan => _t('مكية', 'Meccan');
   static String get medinan => _t('مدنية', 'Medinan');
-  static String get surahSearchHint =>
-      _t('ابحث باسم السورة أو رقمها أو مكية/مدنية', 'Surah name, number, Meccan or Medinan');
+  static String get surahSearchHint => _t('ابحث باسم السورة أو رقمها أو مكية/مدنية', 'Surah name or number');
   static String get clear => _t('مسح', 'Clear');
   static String get noSurahFound => _t('لا توجد سورة بهذا الاسم أو الرقم', 'No surah with this name or number');
   static String get undo => _t('تراجع', 'Undo');
@@ -211,7 +210,7 @@ abstract final class AppStrings {
       : _counted(count, 'مقطع صوتي', 'مقطعان صوتيان', 'مقاطع صوتية', 'مقطعاً صوتياً');
 
   // Notes list (index sheet)
-  static String get notesSearchHint => _t('ابحث في ملاحظاتك أو باسم السورة', 'Search your notes, or a surah name');
+  static String get notesSearchHint => _t('ملاحظة، آية، سورة، أو ٢:٢٥٥', 'Note, ayah, surah or 2:255');
   static String get noNotesTitle => _t('لا توجد ملاحظات بعد', 'No notes yet');
   static String get noNotesBody => _t(
     'اضغط مطولاً على أي آية، ثم على «ملاحظاتي»، واكتب ما يفتح الله به عليك.\nتجتمع ملاحظاتك هنا مرتبة حسب السور.',
@@ -247,25 +246,9 @@ abstract final class AppStrings {
   static String get themeSepia => _t('بني', 'Sepia');
   static String get tafsirFontSize => _t('حجم خط التفسير', 'Tafsir text size');
   static String get tafsirLineHeight => _t('تباعد أسطر التفسير', 'Tafsir line spacing');
-  static String get showTashkeel => _t('إظهار التشكيل في التفسير', 'Show diacritics in the tafsir');
+  static String get readingPreferences => _t('تفضيلات القراءة', 'Reading preferences');
+  static String get showTashkeel => _t('إظهار التشكيل (الحركات)', 'Show Arabic diacritics (Harakat)');
   static String get hideIsnad => _t('إخفاء الأسانيد', 'Hide chains of narration');
   static String get hideIsnadHint =>
-      _t('تظهر الأسانيد كزر صغير يمكن فتحه', 'Each chain becomes a small button you can open');
-  static String get sources => _t('المصادر', 'Sources');
-  static String get sourcesBody => _t(
-    'نص المصحف وخطه: مجمع الملك فهد لطباعة المصحف الشريف.\n'
-        'ترتيب صفحات المصحف وأسطره: مصحف المدينة النبوية، عبر quran.com.\n'
-        'المختصر في التفسير، وتفاسير السعدي والبغوي وابن كثير والطبري، ونص البحث: '
-        'مركز تفسير للدراسات القرآنية (tafsir.net)، برخصة CC BY 4.0.\n'
-        'التفسير الميسر وتفسير القرطبي: المكتبة القرآنية الشاملة (QUL) من Tarteel.\n'
-        'التفسير الميسر: مجمع الملك فهد لطباعة المصحف الشريف.\n'
-        'بيانات الأجزاء والأحزاب: Tanzil.net (CC BY 3.0).',
-    'Mushaf text and font: King Fahd Glorious Quran Printing Complex.\n'
-        'Page and line layout: the Madinah mushaf, via quran.com.\n'
-        'Al-Mukhtasar, As-Saadi, Al-Baghawi, Ibn Kathir, At-Tabari and the search text: '
-        'Tafsir Center for Quranic Studies (tafsir.net), CC BY 4.0.\n'
-        'Al-Muyassar and Al-Qurtubi: Quranic Universal Library (QUL) by Tarteel.\n'
-        'Al-Muyassar: King Fahd Glorious Quran Printing Complex.\n'
-        'Juz and hizb data: Tanzil.net (CC BY 3.0).',
-  );
+      _t('طيّ الأسانيد في أزرار قابلة للفتح', 'Collapse chains of narration into expandable buttons');
 }

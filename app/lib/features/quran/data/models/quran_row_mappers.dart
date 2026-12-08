@@ -1,9 +1,8 @@
 import 'package:sqlite3/sqlite3.dart';
 
-import '../../../../core/domain/ayah_ref.dart';
 import '../../domain/entities/ayah.dart';
-import '../../domain/entities/hizb_start.dart';
 import '../../domain/entities/mushaf_page.dart';
+import '../../domain/entities/quarter_start.dart';
 import '../../domain/entities/surah.dart';
 
 /// Row -> entity mapping. Column names match ../../../../../pipeline (schema v2).
@@ -29,12 +28,8 @@ abstract final class QuranRowMappers {
     sajda: r['sajda'] == 1,
   );
 
-  static HizbStart hizbStart(Row r) => HizbStart(
-    hizb: r['hizb'] as int,
-    juz: r['juz'] as int,
-    ref: AyahRef(r['surah'] as int, r['ayah'] as int),
-    surahName: r['name_ar'] as String,
-  );
+  static QuarterStart quarterStart(Row r) =>
+      QuarterStart(number: r['rub'] as int, ayah: ayah(r), surahName: r['name_ar'] as String);
 
   static MushafWord mushafWord(Row r) => MushafWord(
     id: r['id'] as int,

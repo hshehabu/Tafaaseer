@@ -116,7 +116,7 @@ class _AyahPreview extends StatelessWidget {
               key: ValueKey(value.id),
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                child: QuranText(value.text, fontSize: 22, textAlign: TextAlign.center, color: palette.mushafInk),
+                child: MushafText(value.text, fontSize: 24, color: palette.mushafInk),
               ),
             ),
           ),
@@ -519,7 +519,6 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with TickerProviderSt
                       children: [
                         _SheetHeader(
                           ayah: _ayah,
-                          entry: entry,
                           onPrevious: _ayah.id > 1 ? () => _step(-1) : null,
                           onNext: _ayah.id < 6236 ? () => _step(1) : null,
                         ),
@@ -542,6 +541,23 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with TickerProviderSt
               SliverToBoxAdapter(
                 child: _SwipeHint(
                   onDismiss: () => ref.read(settingsProvider.notifier).update((s) => s.copyWith(swipeHintSeen: true)),
+                ),
+              ),
+            // Which ayahs the commentary is for, when it is for several.
+            if (!_noteOpen && entry.coversRange)
+              SliverToBoxAdapter(
+                child: SelectionContainer.disabled(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 8, 22, 0),
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        AppStrings.commentaryRange(entry.first.ayah, entry.last.ayah),
+                        textDirection: AppLanguage.current.textDirection,
+                        style: TextStyle(fontSize: 12.5, color: AppPalette.of(context).muted),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             if (_noteOpen)
@@ -636,13 +652,11 @@ const sheetSnackMargin = EdgeInsets.fromLTRB(16, 0, 16, 84);
 
 /// The ayah the sheet is about, on the right in both languages, within reach
 /// of the right thumb. Between the arrows to the ayah before and
-/// after it: the surah name large, the ayah number in a soft pill, and which
-/// ayahs the commentary covers when it spans several.
+/// after it: the surah name large and the ayah number in a soft pill.
 class _SheetHeader extends ConsumerWidget {
-  const _SheetHeader({required this.ayah, required this.entry, required this.onPrevious, required this.onNext});
+  const _SheetHeader({required this.ayah, required this.onPrevious, required this.onNext});
 
   final Ayah ayah;
-  final TafsirEntry entry;
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
 
@@ -665,48 +679,32 @@ class _SheetHeader extends ConsumerWidget {
       child: Row(
         children: [
           arrow(Icons.chevron_left_rounded, AppStrings.previousAyah, onPrevious),
+          // A long name gets smaller rather than cut off.
           Flexible(
-            flex: 3,
-            child: Row(
-              textDirection: AppLanguage.current.textDirection,
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Flexible(
-                  child: Text(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                textDirection: AppLanguage.current.textDirection,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
                     surahName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: palette.title),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                  decoration: BoxDecoration(color: palette.secondaryNeutral, borderRadius: BorderRadius.circular(20)),
-                  child: Text(
-                    AppStrings.ayahLabel(ayah.number),
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: palette.primaryDark),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                    decoration: BoxDecoration(color: palette.secondaryNeutral, borderRadius: BorderRadius.circular(20)),
+                    child: Text(
+                      AppStrings.ayahLabel(ayah.number),
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: palette.primaryDark),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           arrow(Icons.chevron_right_rounded, AppStrings.nextAyah, onNext),
-          if (entry.coversRange) ...[
-            const SizedBox(width: 4),
-            Expanded(
-              flex: 2,
-              child: Text(
-                AppStrings.commentaryRange(entry.first.ayah, entry.last.ayah),
-                textDirection: AppLanguage.current.textDirection,
-                textAlign: TextAlign.left,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, height: 1.3, color: palette.muted),
-              ),
-            ),
-          ],
         ],
       ),
     );
