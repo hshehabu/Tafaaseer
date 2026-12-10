@@ -25,12 +25,15 @@ class Highlight {
   int get end => start + text.length;
 
   static Highlight? tryParse(Object? json) => switch (json) {
-    {'p': final int p, 's': final int s, 't': final String t} when p >= 0 && s >= 0 && t.isNotEmpty => Highlight(
-      paragraph: p,
-      start: s,
-      text: t,
-      color: HighlightColor.values.asNameMap()[json['c']] ?? HighlightColor.yellow,
-    ),
+    {'p': final int p, 's': final int s, 't': final String t}
+        when p >= 0 && s >= 0 && t.replaceAll('_', '').isNotEmpty =>
+      Highlight(
+        paragraph: p,
+        start: s,
+        // Al-Mukhtasar once showed underscores around some words; its marks may still hold them.
+        text: t.replaceAll('_', ''),
+        color: HighlightColor.values.asNameMap()[json['c']] ?? HighlightColor.yellow,
+      ),
     _ => null,
   };
 

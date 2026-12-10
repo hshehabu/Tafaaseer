@@ -8,7 +8,6 @@ import '../../../../core/config/app_config.dart';
 import '../../../../core/fonts/quran_font_loader.dart';
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/theme/app_palette.dart';
-import '../../../../core/widgets/quran_text.dart';
 import '../../domain/entities/mushaf_page.dart';
 import '../../domain/entities/surah.dart';
 import '../providers/quran_providers.dart';
@@ -17,22 +16,24 @@ import '../providers/quran_providers.dart';
 ///
 /// The page is laid out once per size/theme ([_PageLayout]) and drawn by one
 /// [CustomPainter]. Changing the highlighted ayah only repaints. A long-press
-/// anywhere on a word reports that word's ayah.
+/// anywhere on a word reports that word's ayah, and so does a tap on an ayah's number.
 class MushafPageView extends ConsumerStatefulWidget {
   const MushafPageView({
     super.key,
     required this.pageNumber,
     required this.highlightedAyahId,
-    required this.onAyahLongPress,
+    required this.onAyahOpen,
     this.onTap,
     this.fromTop = false,
   });
 
   final int pageNumber;
   final int? highlightedAyahId;
-  final ValueChanged<int> onAyahLongPress;
 
-  /// A plain tap anywhere on the page (the reader uses it to show or hide its bar).
+  /// An ayah was long-pressed, or its number tapped.
+  final ValueChanged<int> onAyahOpen;
+
+  /// A plain tap anywhere else on the page (the reader uses it to show or hide its bar).
   final VoidCallback? onTap;
 
   /// The two short opening pages start at the top instead of sitting in the middle.
@@ -99,12 +100,15 @@ class _MushafPageViewState extends ConsumerState<MushafPageView> {
           hint: AppStrings.longPressHint,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: widget.onTap,
+            onTapUp: (details) {
+              final ayahId = layout.ayahNumberAt(details.localPosition);
+              ayahId == null ? widget.onTap?.call() : widget.onAyahOpen(ayahId);
+            },
             onLongPressStart: (details) {
               final ayahId = layout.ayahAt(details.localPosition);
               if (ayahId == null) return;
               Feedback.forLongPress(context);
-              widget.onAyahLongPress(ayahId);
+              widget.onAyahOpen(ayahId);
             },
             child: CustomPaint(size: box.biggest, painter: _PagePainter(layout, widget.highlightedAyahId)),
           ),
@@ -174,7 +178,10 @@ class _PageLayout {
     fontSize: size,
     height: 1,
     color: palette.mushafInk,
-    shadows: MushafText.ink(size, palette.mushafInk),
+    // Thin upright strokes get a hair more ink, which keeps them clear when narrowed.
+    shadows: [
+      for (final side in const [-1, 1]) Shadow(color: palette.mushafInk, offset: Offset(side * size * 0.007, 0)),
+    ],
   );
 
   TextPainter _painter(String text, TextStyle style) => TextPainter(
@@ -360,6 +367,15 @@ class _PageLayout {
       }
     }
     return best != null && bestDistance <= lineHeight ? best.word.ayahId : null;
+  }
+
+  /// The ayah whose number is under [point]. Only a little wider than the
+  /// mark, so a tap meant for the page rarely lands on it.
+  int? ayahNumberAt(Offset point) {
+    for (final w in words) {
+      if (w.word.isAyahEnd && w.rect.inflate(4).contains(point)) return w.word.ayahId;
+    }
+    return null;
   }
 
   void dispose() {

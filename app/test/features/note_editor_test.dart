@@ -34,7 +34,7 @@ void main() {
     for (final (i, name) in photos.indexed) {
       container.read(notePhotosProvider.notifier).restore(_ayah, name, i);
     }
-    container.read(notesProvider.notifier).write(_ayah, text);
+    container.read(notesProvider.notifier).write(_ayah, text).ignore();
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -139,5 +139,27 @@ void main() {
     await tester.enterText(find.byType(TextField), 'one more');
     await close();
     expect(stored(), 'one more');
+  });
+
+  testWidgets('"Saved" shows once a change is saved; leaving the app saves at once', (tester) async {
+    double shown() => tester
+        .widget<AnimatedOpacity>(
+          find.ancestor(of: find.byKey(const ValueKey('note_saved')), matching: find.byType(AnimatedOpacity)),
+        )
+        .opacity;
+    await open(tester, 'one', []);
+    expect(shown(), 0);
+    await tester.enterText(find.byType(TextField), 'one two');
+    await tester.pump();
+    expect((shown(), stored()), (0, 'one'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect((shown(), stored()), (1, 'one two'));
+
+    await tester.enterText(find.byType(TextField), 'one two three');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    expect(stored(), 'one two three');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
   });
 }

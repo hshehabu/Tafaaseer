@@ -83,6 +83,20 @@ void main() {
     print('slowest decode (host machine): $slowestDecodeMs ms');
   }, skip: skip);
 
+  test('every ayah has all seven tafsirs, each from an entry that covers it', () {
+    int count(String sql) => db.select(sql).first['n'] as int;
+    expect(count('SELECT count(*) AS n FROM tafsir_ayahs'), 6236 * 7);
+    expect(
+      count('''
+        SELECT count(*) AS n FROM tafsir_ayahs ta
+        JOIN tafsir_entries e ON e.id = ta.entry_id AND e.tafsir_id = ta.tafsir_id
+        JOIN ayahs f ON f.id = e.first_ayah_id
+        JOIN ayahs l ON l.id = e.last_ayah_id
+        WHERE ta.ayah_id BETWEEN f.id AND l.id AND f.surah = l.surah'''),
+      6236 * 7,
+    );
+  }, skip: skip);
+
   test('no ayah text contains a dotted circle (U+25CC)', () {
     final bad = db.select("SELECT count(*) AS n FROM ayahs WHERE text LIKE '%' || char(9676) || '%'").first['n'];
     expect(bad, 0);

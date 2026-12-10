@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../core/device/feedback.dart';
+import '../../../core/domain/ayah_ref.dart';
 import '../../../core/l10n/app_language.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/app_palette.dart';
@@ -26,6 +28,7 @@ import '../domain/usecases/get_ayah_tafsirs.dart';
 import 'providers/highlights_providers.dart';
 import 'providers/tafsir_providers.dart';
 import 'widgets/ayah_note_editor.dart';
+import 'widgets/ayah_picker.dart';
 import 'widgets/handle_sized_sheet.dart';
 import 'widgets/selection_menu.dart';
 import 'widgets/tafsir_paragraph_view.dart';
@@ -116,7 +119,7 @@ class _AyahPreview extends StatelessWidget {
               key: ValueKey(value.id),
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                child: MushafText(value.text, fontSize: 24, color: palette.mushafInk),
+                child: QuranText(value.text, fontSize: 22, textAlign: TextAlign.center, color: palette.mushafInk),
               ),
             ),
           ),
@@ -232,7 +235,7 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with TickerProviderSt
     required VoidCallback close,
     bool colorsOnly = false,
   }) {
-    final stored = ref.read(highlightsProvider)[highlightsKey(entry)] ?? const <Highlight>[];
+    final stored = highlightsOf(ref.read(highlightsProvider), entry);
     final placed = [for (final h in stored) ?h.placedIn(paragraphs)];
     final marks = highlightsIn(placed, picks);
     final colors = {for (final h in marks) h.color};
@@ -407,7 +410,21 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with TickerProviderSt
 
   Future<void> _step(int delta) async {
     final next = await ref.read(quranRepositoryProvider).getAyahById(_ayah.id + delta);
-    if (next == null || !mounted) return;
+    if (next != null && mounted) _show(next);
+  }
+
+  /// The ayah number was tapped: any ayah of the surah, one tap away.
+  Future<void> _pickAyah() async {
+    final surah = ref.read(surahsProvider).value?[_ayah.surah - 1];
+    if (surah == null) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final number = await showAyahPicker(context, surah: surah, current: _ayah.number);
+    if (number == null || number == _ayah.number || !mounted) return;
+    final next = await ref.read(quranRepositoryProvider).getAyah(AyahRef(surah.id, number));
+    if (next != null && mounted) _show(next);
+  }
+
+  void _show(Ayah next) {
     _clearSelection();
     _rememberScroll();
     setState(() {
@@ -470,7 +487,7 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with TickerProviderSt
 
     final hasNotePill = hasNote || _noteOpen;
     final barHidden = MediaQuery.viewInsetsOf(context).bottom > 0 || ((_readingOn || _selecting) && !_noteOpen);
-    final stored = ref.watch(highlightsProvider.select((all) => all[highlightsKey(entry)])) ?? const <Highlight>[];
+    final stored = highlightsOf(ref.watch(highlightsProvider), entry);
     final highlights = [
       if (paragraphs != null)
         for (final h in stored) ?h.placedIn(paragraphs),
@@ -519,6 +536,7 @@ class _TafsirSheetState extends ConsumerState<TafsirSheet> with TickerProviderSt
                       children: [
                         _SheetHeader(
                           ayah: _ayah,
+                          onPick: _pickAyah,
                           onPrevious: _ayah.id > 1 ? () => _step(-1) : null,
                           onNext: _ayah.id < 6236 ? () => _step(1) : null,
                         ),
@@ -652,11 +670,13 @@ const sheetSnackMargin = EdgeInsets.fromLTRB(16, 0, 16, 84);
 
 /// The ayah the sheet is about, on the right in both languages, within reach
 /// of the right thumb. Between the arrows to the ayah before and
-/// after it: the surah name large and the ayah number in a soft pill.
+/// after it: the surah name large and the ayah number in a soft pill, which
+/// opens the surah's ayahs.
 class _SheetHeader extends ConsumerWidget {
-  const _SheetHeader({required this.ayah, required this.onPrevious, required this.onNext});
+  const _SheetHeader({required this.ayah, required this.onPick, required this.onPrevious, required this.onNext});
 
   final Ayah ayah;
+  final VoidCallback onPick;
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
 
@@ -692,12 +712,44 @@ class _SheetHeader extends ConsumerWidget {
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: palette.title),
                   ),
                   const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                    decoration: BoxDecoration(color: palette.secondaryNeutral, borderRadius: BorderRadius.circular(20)),
-                    child: Text(
-                      AppStrings.ayahLabel(ayah.number),
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: palette.primaryDark),
+                  Semantics(
+                    button: true,
+                    hint: AppStrings.chooseAyah,
+                    // As tall as the arrows, around a smaller pill.
+                    // The arrow follows the words, whichever way they run.
+                    child: Directionality(
+                      textDirection: AppLanguage.current.textDirection,
+                      child: GestureDetector(
+                        key: const ValueKey('pick_ayah'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: onPick,
+                        child: SizedBox(
+                          height: 48,
+                          child: Center(
+                            child: Container(
+                              padding: const EdgeInsetsDirectional.fromSTEB(10, 3, 5, 3),
+                              decoration: BoxDecoration(
+                                color: palette.secondaryNeutral,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    AppStrings.ayahLabel(ayah.number),
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: palette.primaryDark,
+                                    ),
+                                  ),
+                                  Icon(Icons.expand_more_rounded, size: 18, color: palette.primaryDark),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -712,7 +764,7 @@ class _SheetHeader extends ConsumerWidget {
 }
 
 /// The sheet's actions in a soft floating bar at the bottom: the note, copy
-/// and share for a tafsir; adding photos and audio, and going back, for a
+/// share and reporting a mistake for a tafsir; adding photos and audio, and going back, for a
 /// note. While recording it shows the recording instead.
 class _SheetActions extends ConsumerWidget {
   const _SheetActions({
@@ -752,8 +804,11 @@ class _SheetActions extends ConsumerWidget {
     if (recording != null) return RecordingBar(startedAt: recording.startedAt);
     final buttons = noteOpen
         ? [
-            for (final add in noteAdders(context, ref, ayah.ref))
-              SoftBarButton(icon: add.icon, label: add.label, onTap: add.onTap),
+            SoftBarButton(
+              icon: Icons.add_circle_outline_rounded,
+              label: AppStrings.addToNote,
+              onTap: () => showNoteAdders(context, ref, ayah.ref),
+            ),
             SoftBarButton(icon: Icons.menu_book_outlined, label: AppStrings.backToTafsir, onTap: onTafsir),
           ]
         : [
@@ -779,9 +834,18 @@ class _SheetActions extends ConsumerWidget {
                 );
               },
             ),
+            SoftBarButton(
+              icon: Icons.outlined_flag_rounded,
+              label: AppStrings.report,
+              onTap: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                if (await AppFeedback.open(ayah: ayah.ref, tafsir: entry.source.shortName)) return;
+                messenger.showSnackBar(SnackBar(content: Text(AppStrings.noBrowser), margin: sheetSnackMargin));
+              },
+            ),
           ];
 
-    return SoftBar(children: buttons);
+    return SoftBar(compact: true, children: buttons);
   }
 }
 

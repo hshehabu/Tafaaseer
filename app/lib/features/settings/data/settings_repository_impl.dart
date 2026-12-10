@@ -16,6 +16,7 @@ class SettingsRepositoryImpl implements SettingsRepository {
   static const _lineHeight = 'settings.tafsir_line_height';
   static const _tashkeel = 'settings.show_tashkeel';
   static const _hideIsnad = 'settings.hide_isnad';
+  static const _keepAwake = 'settings.keep_awake';
   static const _hintSeen = 'settings.tafsir_hint_seen';
   static const _swipeHintSeen = 'settings.swipe_hint_seen';
 
@@ -31,6 +32,7 @@ class SettingsRepositoryImpl implements SettingsRepository {
       tafsirLineHeight: _prefs.getDouble(_lineHeight) ?? defaults.tafsirLineHeight,
       showTashkeel: _prefs.getBool(_tashkeel) ?? defaults.showTashkeel,
       hideIsnad: _prefs.getBool(_hideIsnad) ?? defaults.hideIsnad,
+      keepAwake: _prefs.getBool(_keepAwake) ?? defaults.keepAwake,
       tafsirHintSeen: _prefs.getBool(_hintSeen) ?? defaults.tafsirHintSeen,
       swipeHintSeen: _prefs.getBool(_swipeHintSeen) ?? defaults.swipeHintSeen,
       introSeen: _prefs.getBool(_introSeen) ?? defaults.introSeen,
@@ -46,6 +48,7 @@ class SettingsRepositoryImpl implements SettingsRepository {
       _prefs.setDouble(_lineHeight, s.tafsirLineHeight),
       _prefs.setBool(_tashkeel, s.showTashkeel),
       _prefs.setBool(_hideIsnad, s.hideIsnad),
+      _prefs.setBool(_keepAwake, s.keepAwake),
       _prefs.setBool(_hintSeen, s.tafsirHintSeen),
       _prefs.setBool(_swipeHintSeen, s.swipeHintSeen),
       _prefs.setBool(_introSeen, s.introSeen),

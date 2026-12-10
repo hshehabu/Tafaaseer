@@ -58,9 +58,9 @@ void main() {
     );
     addTearDown(container.dispose);
     container.read(notesProvider.notifier)
-      ..write(const AyahRef(2, 255), 'آية الكرسي سيدة آي القرآن')
-      ..write(const AyahRef(1, 2), 'الحمد ثناء بالصفات')
-      ..write(const AyahRef(2, 2), 'هدى للمتقين');
+      ..write(const AyahRef(2, 255), 'آية الكرسي سيدة آي القرآن').ignore()
+      ..write(const AyahRef(1, 2), 'الحمد ثناء بالصفات').ignore()
+      ..write(const AyahRef(2, 2), 'هدى للمتقين').ignore();
 
     AyahRef? opened;
     await tester.pumpWidget(
@@ -93,7 +93,7 @@ void main() {
     expect(opened, const AyahRef(2, 255));
 
     // And by the ayah itself: its place, or its own words.
-    container.read(notesProvider.notifier).write(const AyahRef(1, 1), 'x');
+    container.read(notesProvider.notifier).write(const AyahRef(1, 1), 'x').ignore();
     for (final (query, ayahs) in [
       ('2:255', [255]),
       ('البقرة ٢', [2]),

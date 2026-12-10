@@ -14,7 +14,7 @@ import re
 import sqlite3
 from pathlib import Path
 
-from . import config
+from . import config, rebuild
 from .loaders import AyahIndex, RawEntry, is_placeholder
 
 _NOTE_RE = re.compile(r"¬(.*?)¥", re.S)
@@ -23,22 +23,51 @@ _AYAH_NUMBER_BRACES_RE = re.compile(r"\{\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?\s
 _QUOTE_RE = re.compile(r"\{[^{}]*\}")
 _NUMBER_IN_QUOTE_RE = re.compile(r"\((\d{1,3})\)")
 _SPACED_PARENS_QUOTE_RE = re.compile(r"\(\s([^()]{3,}?)\s\)")
+# Ibn Kathir's rows often open with their ayah without braces, on a line of its own: "ثُمَّ أَنْشَأْنَا (31)".
+_BARE_LEADING_AYAH_RE = re.compile(r"^\s*[^{}\n¬]*\((\d+)\)\s*\r?\n")
+# Left over from the source's editing: al-Tabari's "[as1]بلا هوامش", Ibn Kathir's "{[21695]}",
+# and the underscores al-Mukhtasar puts around some words.
+_LEFTOVERS_RE = re.compile(r"\[(?:as|أحمد)\d+\](?:أسانيد بدون هوامش|بلا هوامش|هنا)?|\{\[\d+\]\}|_")
+# al-Baghawi's rows may then quote the next ayahs, "{… (21) … (22)}": the ayahs heading the printed page.
+_PAGE_HEADER_RE = re.compile(r"^[\s.]*\{\s*\{?([^{}]*\(\d+\)[^{}]*)\}[\s.]*")
+# ... or have them further on, on a line of their own.
+_HEADER_LINE_RE = re.compile(r"\n[ \t]*\{[^{}\n]*\(\d+\)[^{}\n]*\}[ \t.]*(?=\r?\n|\r?$|\Z)")
 _ARABIC_DIGITS = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
 
 
-def prepare(text: str) -> str:
+def quote_numbers(text: str) -> str:
+    """Ayah numbers inside a quote, "(30)", in Arabic digits like the rest of the app."""
+    return _QUOTE_RE.sub(lambda q: _NUMBER_IN_QUOTE_RE.sub(lambda m: "(" + m.group(1).translate(_ARABIC_DIGITS) + ")", q.group(0)), text)
+
+
+def prepare(text: str, ayah: int | None = None) -> str:
     """Rewrite one Tafsir Center text into the markup clean.clean_entry understands."""
-    text = text.replace("﻿", "")
+    text = _LEFTOVERS_RE.sub("", text.replace("﻿", ""))
+    bare = _BARE_LEADING_AYAH_RE.match(text)
+    if bare and int(bare.group(1)) == ayah:
+        text = text[bare.end():]
     text = _NOTE_RE.sub(lambda m: "[[" + m.group(1).replace("[[", "[").replace("]]", "]") + "]]", text)
     text = _LEADING_AYAH_RE.sub("", text, count=1)
+    header = _PAGE_HEADER_RE.match(text)
+    if header and ayah is not None and all(int(n) > ayah for n in _NUMBER_IN_QUOTE_RE.findall(header.group(1))):
+        text = text[header.end():]
     # al-Sa'di's "{64}" ayah-number markers: dropped at the start, kept as "(٦٤)" further on.
     text = re.sub(r"^\s*" + _AYAH_NUMBER_BRACES_RE.pattern, "", text, count=1)
     text = _AYAH_NUMBER_BRACES_RE.sub(lambda m: "(" + m.group(0).strip()[1:-1].strip().translate(_ARABIC_DIGITS) + ") ", text)
-    # Ayah numbers inside a quote, "(30)", in Arabic digits like the rest of the app.
-    text = _QUOTE_RE.sub(lambda q: _NUMBER_IN_QUOTE_RE.sub(lambda m: "(" + m.group(1).translate(_ARABIC_DIGITS) + ")", q.group(0)), text)
+    text = quote_numbers(text)
     if "{" not in text:
         text = _SPACED_PARENS_QUOTE_RE.sub(r"{\1}", text)
     return text.strip()
+
+
+def drop_header_lines(text: str, ayah: int) -> str:
+    """al-Baghawi's page headers further on in a row: lines that only quote this and later ayahs, numbered.
+    After a colon ("فقال:") the quote is part of his own sentence and stays."""
+    def keep(m: re.Match) -> str:
+        own = text[:m.start()].rstrip().endswith(":") or any(int(n) < ayah for n in _NUMBER_IN_QUOTE_RE.findall(m.group()))
+        return m.group() if own else ""
+
+    return _HEADER_LINE_RE.sub(keep, text).strip()
 
 
 def load(db: Path, table: config.CenterTable, index: AyahIndex) -> list[RawEntry]:
@@ -65,18 +94,26 @@ def load(db: Path, table: config.CenterTable, index: AyahIndex) -> list[RawEntry
         same_surah = prev_ayah_id is not None and index.key_of[prev_ayah_id][0] == int(surah)
         if current is not None and raw == current_raw and prev_ayah_id == ayah_id - 1 and same_surah:
             current.ayah_ids.append(ayah_id)
-        elif current is not None and same_surah and prev_ayah_id == ayah_id - 1 and not _has_commentary(raw):
+        elif current is not None and same_surah and prev_ayah_id == ayah_id - 1 and not _has_commentary(raw, int(ayah)):
             # Only the ayah's own quote (or an empty <br>): the author explained it together with
             # the ayah before, whose entry quotes both (al-Baghawi 3:4-5, al-Tabari 26:15-17).
             current.ayah_ids.append(ayah_id)
         else:
-            current, current_raw = RawEntry(prepare(raw), [ayah_id]), raw
-            entries.append(current)
+            text = prepare(raw, int(ayah))
+            if table.table == "tafsir_baghawy" and int(ayah) > 1:
+                text = drop_header_lines(text, int(ayah))
+            if current is not None and same_surah and prev_ayah_id == ayah_id - 1 and rebuild.same_passage(current.text, text):
+                # One passage on several ayahs, repeated under each with its own ayah in front
+                # (Ibn Kathir 24:6-9).
+                current.ayah_ids.append(ayah_id)
+            else:
+                current, current_raw = RawEntry(text, [ayah_id]), raw
+                entries.append(current)
         prev_ayah_id = ayah_id
     return entries
 
 
-def _has_commentary(raw: str) -> bool:
+def _has_commentary(raw: str, ayah: int | None = None) -> bool:
     """False when nothing is left once the quoted ayah and any tags are removed."""
-    rest = re.sub(r"<[^>]+>", " ", prepare(raw))
+    rest = re.sub(r"<[^>]+>", " ", prepare(raw, ayah))
     return re.search(r"[ء-ي]", rest) is not None

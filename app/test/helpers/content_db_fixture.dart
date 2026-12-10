@@ -19,6 +19,7 @@ CREATE TABLE tafsirs (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name_ar
   is_default INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL, entry_count INTEGER NOT NULL);
 CREATE TABLE tafsir_entries (id INTEGER PRIMARY KEY, tafsir_id INTEGER NOT NULL, first_ayah_id INTEGER NOT NULL,
   last_ayah_id INTEGER NOT NULL, words INTEGER NOT NULL, words_without_isnad INTEGER NOT NULL, body BLOB NOT NULL);
+CREATE TABLE tafsir_dictionaries (tafsir_id INTEGER PRIMARY KEY, dictionary BLOB NOT NULL);
 CREATE TABLE tafsir_ayahs (ayah_id INTEGER NOT NULL, tafsir_id INTEGER NOT NULL, entry_id INTEGER NOT NULL,
   PRIMARY KEY (ayah_id, tafsir_id)) WITHOUT ROWID;
 CREATE TABLE mushaf_lines (page INTEGER NOT NULL, line INTEGER NOT NULL, kind TEXT NOT NULL, surah INTEGER NOT NULL,
@@ -26,7 +27,8 @@ CREATE TABLE mushaf_lines (page INTEGER NOT NULL, line INTEGER NOT NULL, kind TE
 CREATE TABLE mushaf_words (id INTEGER PRIMARY KEY, ayah_id INTEGER NOT NULL, is_end INTEGER NOT NULL, text TEXT NOT NULL);
 ''';
 
-/// zlib(JSON), exactly like the pipeline writes tafsir_entries.body.
+/// zlib(JSON), as the pipeline writes tafsir_entries.body for a tafsir
+/// without a dictionary (a body made with one is tested in tafsir_test).
 Uint8List encodeBody(List<Map<String, Object?>> paragraphs) =>
     Uint8List.fromList(zlib.encode(utf8.encode(jsonEncode({'v': 1, 'p': paragraphs}))));
 
@@ -39,7 +41,7 @@ Uint8List encodeBody(List<Map<String, Object?>> paragraphs) =>
 ///   "tabari" (shared entries: 2:1–5 and 2:6–9).
 void populateFixture(Database db) {
   db.execute(contentSchemaSql);
-  db.execute('PRAGMA user_version = 3');
+  db.execute('PRAGMA user_version = 4');
   db.execute("INSERT INTO meta VALUES ('built_at', '2026-11-24T00:00:00Z')");
 
   const counts = [7, 9, 6220];

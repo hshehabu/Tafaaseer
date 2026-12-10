@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tafaaseer icon and name</title>
+<meta name="claude:search" content="Five new launcher icon options and five names for the Tafaaseer Quran app. Tap an icon and a name to see them on a phone home screen beside the Khatmah app, on a light or dark wallpaper. A logo board with a live home-screen preview.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Tajawal:wght@400;500;700&display=swap">
+<style>
+/* VOICE: calm and few words, like the apps.
+   IDEA: choosing an icon where it lives, on the home screen.
+   PICTURE: a phone home screen that changes as you choose.
+   COLOUR AND TYPE: the apps' dusty green, Plus Jakarta Sans and Tajawal.
+   LAYOUT: phone beside the choices; stacked on a phone. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121915);--soft:light-dark(#f3f7f5,#1a231f);--ink:light-dark(#1e2b25,#e8efeb);--muted:light-dark(#566a61,#94a79d);--green:light-dark(#416757,#8db5a3)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Plus Jakarta Sans",Tajawal,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1080px;margin:auto;padding:clamp(24px,4vw,56px) max(5vw,16px);display:grid;gap:clamp(24px,5vw,64px);grid-template-columns:300px minmax(0,1fr);align-items:start}
+h1{font-size:32px;line-height:1.15;margin:0 0 24px;letter-spacing:-.02em;text-wrap:balance}
+h2{font-size:18px;margin:32px 0 12px}
+p{margin:0}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:start}
+button:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.side{position:sticky;top:24px}
+.phone{height:470px;border-radius:40px;padding:52px 24px 24px;background:linear-gradient(170deg,#dfe9e6,#c5d5d3 60%,#b4c8c4);color:#1e2b25;display:flex;flex-direction:column;box-shadow:0 24px 48px -28px #1e2b2580;transition:background .3s}
+.phone.night{background:linear-gradient(170deg,#25313a,#141c22);color:#e8efeb}
+.clock{font-size:48px;font-weight:500;line-height:1;text-align:center;letter-spacing:-.02em}
+.apps{margin-top:auto;display:flex;justify-content:center;gap:40px;padding-bottom:40px}
+.apps figure{margin:0;width:76px;text-align:center}
+.apps svg{width:68px;height:68px;display:block;margin:auto}
+figcaption{font:500 15px/1.4 Tajawal,sans-serif;margin-top:8px;white-space:nowrap}
+.walls{display:flex;justify-content:center;gap:4px;margin-top:12px}
+.walls button{min-height:44px;padding:0 16px;border-radius:99px;font-size:15px;color:var(--muted)}
+.walls [aria-pressed=true]{background:var(--soft);color:var(--ink);font-weight:600}
+.row{display:flex;gap:18px;align-items:center;width:100%;padding:14px;border-radius:22px;transition:background .2s}
+.row svg{width:84px;height:84px;flex:none}
+.row b{display:block;font-size:17px}
+.row span span{color:var(--muted);font-size:15px;display:block}
+.row small{font-size:14px;color:var(--green);font-weight:600}
+[aria-checked=true]{background:var(--soft);box-shadow:inset 0 0 0 2px var(--green)}
+.names{display:grid;gap:4px}
+.names .row{gap:20px}
+.ar{font:700 28px/1.3 Tajawal,sans-serif;width:92px;flex:none;text-align:center}
+.note{margin-top:20px;font-size:14px;color:var(--muted);max-width:60ch}
+.pick{margin-top:16px;text-align:center;font-weight:600}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}.side{position:static}.phone{height:330px;max-width:340px;margin:auto;padding-top:36px}.apps{padding-bottom:16px}h1{font-size:28px}.row{padding:12px 10px;gap:14px}.row svg{width:68px;height:68px}.ar{width:80px;font-size:24px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="g-green" x1="0" y1="0" x2=".35" y2="1"><stop stop-color="#5B8171"/><stop offset="1" stop-color="#2E4B3E"/></linearGradient>
+  <linearGradient id="g-sand" x1="0" y1="0" x2=".35" y2="1"><stop stop-color="#F6EEDB"/><stop offset="1" stop-color="#E7D7B2"/></linearGradient>
+  <linearGradient id="g-night" x1="0" y1="0" x2=".35" y2="1"><stop stop-color="#2F4858"/><stop offset="1" stop-color="#172631"/></linearGradient>
+  <linearGradient id="g-white" x1="0" y1="0" x2=".35" y2="1"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#E6EFEA"/></linearGradient>
+  <linearGradient id="g-dawn" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#F8E3CB"/><stop offset="1" stop-color="#EBB890"/></linearGradient>
+  <linearGradient id="g-sage" x1="0" y1="0" x2=".35" y2="1"><stop stop-color="#CFE0D7"/><stop offset="1" stop-color="#A5C2B4"/></linearGradient>
+  <radialGradient id="g-glow"><stop stop-color="#F3D795" stop-opacity=".5"/><stop offset="1" stop-color="#F3D795" stop-opacity="0"/></radialGradient>
+
+  <symbol id="khatmah" viewBox="0 0 100 100"><rect width="100" height="100" rx="26" fill="url(#g-green)"/><path d="M50 37C42 32 31 32 24 35V66C31 63 42 63 50 68Z" fill="#fff"/><path d="M50 37C58 32 69 32 76 35V66C69 63 58 63 50 68Z" fill="#fff" fill-opacity=".82"/><path d="M61 63.4V77L64.5 74 68 77V63.6C65.6 63.3 63.3 63.3 61 63.4Z" fill="#E9DDBE"/></symbol>
+
+  <!-- 1: the lamp in its niche -->
+  <symbol id="i1" viewBox="0 0 100 100"><rect width="100" height="100" rx="26" fill="url(#g-night)"/><circle cx="50" cy="54" r="38" fill="url(#g-glow)"/><path d="M50 17V29" stroke="#F0DDAF" stroke-width="3.4" stroke-linecap="round"/><path d="M41 36C41 31 45 28.500 50 28.500S59 31 59 36Z" fill="#F0DDAF"/><path d="M37 39H63L69 55C69 66 61 74 50 74S31 66 31 55Z" fill="#F0DDAF"/><path d="M50 45C55 51 57.500 54.500 57.500 58.500A7.500 7.500 0 0 1 42.500 58.500C42.500 54.500 45 51 50 45Z" fill="#C88A3D"/><path d="M42 79.500H58" stroke="#F0DDAF" stroke-width="4" stroke-linecap="round"/></symbol>
+
+  <!-- 2: seven petals round one centre -->
+  <symbol id="i2" viewBox="0 0 100 100"><rect width="100" height="100" rx="26" fill="url(#g-sand)"/><g id="petals" fill="#416757"></g><circle cx="50" cy="50" r="6.500" fill="#B9793F"/></symbol>
+
+  <!-- 3: Quran brackets round an ayah -->
+  <symbol id="i3" viewBox="0 0 100 100"><rect width="100" height="100" rx="26" fill="url(#g-white)"/><g fill="none" stroke="#2E4B3E" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M37 24C27 30 31 40 25 44C20 47.500 20 52.500 25 56C31 60 27 70 37 76"/><path d="M63 24C73 30 69 40 75 44C80 47.500 80 52.500 75 56C69 60 73 70 63 76"/></g><g transform="translate(50 50)" fill="#C69A4B"><rect x="-7" y="-7" width="14" height="14" rx="2"/><rect x="-7" y="-7" width="14" height="14" rx="2" transform="rotate(45)"/></g></symbol>
+
+  <!-- 4: text in the middle, commentary in the margin -->
+  <symbol id="i4" viewBox="0 0 100 100"><rect width="100" height="100" rx="26" fill="url(#g-sage)"/><g fill="none" stroke="#416757" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M34 23H72Q77 23 77 28V72Q77 77 72 77H34"/><path d="M34 34H61Q66 34 66 39V61Q66 66 61 66H34" stroke-opacity=".55"/></g><rect x="24" y="43" width="32" height="14" rx="7" fill="#fff"/></symbol>
+
+  <!-- 5: sun rising over lines of text -->
+  <symbol id="i5" viewBox="0 0 100 100"><rect width="100" height="100" rx="26" fill="url(#g-dawn)"/><path d="M29 53A21 21 0 0 1 71 53Z" fill="#fff"/><g stroke="#2E4B3E" stroke-width="5.500" stroke-linecap="round"><path d="M23 60H77"/><path d="M31 70H69" stroke-opacity=".7"/><path d="M40 80H60" stroke-opacity=".45"/></g></symbol>
+</defs></svg>
+
+<main>
+  <div class="side">
+    <div class="phone" id="phone">
+      <div class="clock">5:12</div>
+      <div class="apps">
+        <figure><svg aria-hidden="true"><use id="shown" href="#i1"/></svg><figcaption id="label">تفاسير</figcaption></figure>
+        <figure><svg aria-hidden="true"><use href="#khatmah"/></svg><figcaption>ختمة</figcaption></figure>
+      </div>
+    </div>
+    <div class="walls"><button data-wall="" aria-pressed="true">Light</button><button data-wall="night" aria-pressed="false">Dark</button></div>
+    <p class="pick" id="pick" aria-live="polite"></p>
+  </div>
+  <div>
+    <h1>Pick an icon, then a name</h1>
+    <div role="radiogroup" aria-label="Icon" id="icons"></div>
+    <h2>Name</h2>
+    <div class="names" role="radiogroup" aria-label="Name" id="names"></div>
+    <p class="note">Other Quran apps already use some of these names. A quick web search found a Tibyan app on the App Store and a developer page showing the name بصائر on Google Play. Check both stores before deciding.</p>
+  </div>
+</main>
+
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  $('petals').innerHTML = Array.from({ length: 7 }, (_, i) => `<path transform="rotate(${(i * 360) / 7} 50 50)" d="M50 39C42.500 33 42.500 24 50 17C57.500 24 57.500 33 50 39Z"/>`).join('');
+
+  const icons = [
+    ['i1', 'The lamp', 'Light on the meaning, from the lamp of Surah an-Nur. Deep blue, so it can’t be mistaken for Khatmah.', 'My pick'],
+    ['i2', 'Seven petals', 'Seven tafsirs around one ayah, on warm sand.'],
+    ['i3', 'The ayah brackets', 'The marks that hold an ayah in print. White and simple, though programmers may see code braces.'],
+    ['i4', 'The margin', 'The ayah in the middle, its commentary around it, as in old books.'],
+    ['i5', 'Sunrise', 'Meaning rising over lines of text, in soft dawn colours.'],
+  ];
+  const names = [
+    ['تفاسير', 'Tafaaseer', 'Says exactly what it does, and people search for it. Narrow for a full Quran app.'],
+    ['بصائر', 'Basaa’ir', '“Insights”. The Quran calls itself this in 7:203. Covers reading, tafsir and notes, and sounds close to بصمة.', 'My pick'],
+    ['مشكاة', 'Mishkaah', 'The niche that holds the lamp, 24:35. Made for the lamp icon.'],
+    ['حاشية', 'Haashiyah', 'The margin where scholars, and you, write notes..'],
+    ['تبيان', 'Tibyaan', '“Clarification”, from 16:89.'],
+  ];
+  let icon = 0, name = 0;
+  const row = (kind, i, lead, title, text, best) => `<button class="row" role="radio" data-${kind}="${i}">${lead}<span><b>${title}</b><span>${text}</span>${best ? `<small>${best}</small>` : ''}</span></button>`;
+  $('icons').innerHTML = icons.map(([id, t, d, b], i) => row('icon', i, `<svg aria-hidden="true"><use href="#${id}"/></svg>`, `${i + 1}. ${t}`, d, b)).join('');
+  $('names').innerHTML = names.map(([a, t, d, b], i) => row('name', i, `<span class="ar" lang="ar">${a}</span>`, t, d, b)).join('');
+
+  const show = () => {
+    $('shown').setAttribute('href', '#' + icons[icon][0]);
+    $('label').textContent = names[name][0];
+    $('pick').textContent = `Icon ${icon + 1}, ${names[name][1]}`;
+    document.querySelectorAll('[data-icon]').forEach((b) => b.setAttribute('aria-checked', b.dataset.icon == icon));
+    document.querySelectorAll('[data-name]').forEach((b) => b.setAttribute('aria-checked', b.dataset.name == name));
+  };
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.icon) icon = +b.dataset.icon;
+    if (b.dataset.name) name = +b.dataset.name;
+    if ('wall' in b.dataset) {
+      $('phone').classList.toggle('night', b.dataset.wall === 'night');
+      document.querySelectorAll('[data-wall]').forEach((w) => w.setAttribute('aria-pressed', w === b));
+    }
+    show();
+  });
+  show();
+}
+</script>
+</body>
+</html>

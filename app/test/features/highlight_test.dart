@@ -1,9 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tafaseer/app/theme/app_theme.dart';
+import 'package:tafaseer/core/domain/ayah_ref.dart';
+import 'package:tafaseer/core/storage/preferences_provider.dart';
 import 'package:tafaseer/features/tafsir/domain/entities/highlight.dart';
 import 'package:tafaseer/features/tafsir/domain/entities/tafsir_document.dart';
+import 'package:tafaseer/features/tafsir/domain/entities/tafsir_entry.dart';
+import 'package:tafaseer/features/tafsir/domain/entities/tafsir_source.dart';
+import 'package:tafaseer/features/tafsir/presentation/providers/highlights_providers.dart';
 import 'package:tafaseer/features/tafsir/presentation/widgets/tafsir_paragraph_view.dart';
+
+import '../helpers/test_preferences.dart';
 
 Offset centerOf(WidgetTester tester, String words) {
   final match = find.textRange.ofSubstring(words).evaluate().single;
@@ -60,6 +68,39 @@ void main() {
     expect(joined.single.placedIn(const [before, paragraph])!.paragraph, 1);
     expect(joined.single.placedIn(const [before]), isNull);
     expect(Highlight.tryParse(joined.single.toJson()), joined.single);
+  });
+
+  test('marks made on ayahs that now share one commentary are kept', () async {
+    final prefs = await createTestPreferences();
+    await prefs.setString(
+      'highlights.v1',
+      '{"tabari/2:19":[{"p":0,"s":0,"t":"_one_"}],"tabari/2:20":[{"p":0,"s":4,"t":"two"}]}',
+    );
+    final container = ProviderContainer(overrides: [preferencesProvider.overrideWithValue(prefs)]);
+    addTearDown(container.dispose);
+    const entry = TafsirEntry(
+      id: 1,
+      source: TafsirSource(
+        id: 7,
+        slug: 'tabari',
+        name: '',
+        shortName: '',
+        author: '',
+        diedHijri: 310,
+        sortOrder: 7,
+        isDefault: false,
+      ),
+      first: AyahRef(2, 19),
+      last: AyahRef(2, 20),
+      words: 1,
+      wordsWithoutIsnad: 1,
+    );
+    final marks = highlightsOf(container.read(highlightsProvider), entry);
+    expect([for (final h in marks) h.text], ['one', 'two']);
+
+    container.read(highlightsProvider.notifier).write(entry, marks);
+    expect(container.read(highlightsProvider).keys, ['tabari/2:19']);
+    expect(highlightsOf(container.read(highlightsProvider), entry), marks);
   });
 
   for (final plainReading in [false, true]) {

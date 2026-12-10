@@ -7,8 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../../../../core/device/screen_awake.dart';
 import '../../../../core/domain/ayah_ref.dart';
 import '../../../../core/logging/app_log.dart';
 import 'note_photos_providers.dart';
@@ -59,7 +59,7 @@ class NoteRecorder extends Notifier<NoteRecording?> {
         if (s == RecordState.pause) finish().ignore();
       });
       // The screen must not turn off mid-sentence.
-      await WakelockPlus.enable();
+      await ScreenAwake.recording(true);
       state = (ayah: ayah, startedAt: DateTime.now());
       return true;
     } catch (_) {
@@ -108,7 +108,7 @@ class NoteRecorder extends Notifier<NoteRecording?> {
     _states?.cancel().ignore();
     _states = null;
     try {
-      await WakelockPlus.disable();
+      await ScreenAwake.recording(false);
       await recorder.dispose();
     } catch (e) {
       AppLog.error('notes', 'releasing the recorder failed', e);

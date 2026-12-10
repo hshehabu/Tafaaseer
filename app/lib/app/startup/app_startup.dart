@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/database_providers.dart';
@@ -17,15 +20,52 @@ final appStartupProvider = FutureProvider<void>((ref) async {
 });
 
 /// Shows [child] once startup finished; a progress or error screen before that.
-class StartupGate extends ConsumerWidget {
+///
+/// The phone's own splash (the app icon) stays up meanwhile, so the app opens
+/// straight on the mushaf. Only a slow start, such as the first launch, gets
+/// as far as the progress screen.
+class StartupGate extends ConsumerStatefulWidget {
   const StartupGate({super.key, required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<StartupGate> createState() => _StartupGateState();
+}
+
+class _StartupGateState extends ConsumerState<StartupGate> {
+  static const _longestSplash = Duration(seconds: 1);
+
+  /// Running while the splash is kept up.
+  Timer? _splash;
+
+  @override
+  void initState() {
+    super.initState();
+    RendererBinding.instance.deferFirstFrame();
+    _splash = Timer(_longestSplash, _endSplash);
+    ref.listenManual(appStartupProvider, (_, startup) {
+      if (!startup.isLoading) _endSplash();
+    }, fireImmediately: true);
+  }
+
+  @override
+  void dispose() {
+    _endSplash();
+    super.dispose();
+  }
+
+  void _endSplash() {
+    if (_splash == null) return;
+    _splash!.cancel();
+    _splash = null;
+    RendererBinding.instance.allowFirstFrame();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return switch (ref.watch(appStartupProvider)) {
-      AsyncData() => child,
+      AsyncData() => widget.child,
       AsyncError(:final error) => _StartupError(
         error: error,
         onRetry: () {
@@ -49,8 +89,6 @@ class _StartupProgress extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const AppLogo(size: 96),
-            const SizedBox(height: 28),
             const SizedBox(
               width: 120,
               child: LinearProgressIndicator(minHeight: 3, borderRadius: BorderRadius.all(Radius.circular(2))),

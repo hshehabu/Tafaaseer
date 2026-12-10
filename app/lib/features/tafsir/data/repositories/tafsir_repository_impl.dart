@@ -33,11 +33,11 @@ class TafsirRepositoryImpl implements TafsirRepository {
     final cached = _documents.remove(entryId);
     if (cached != null) return _documents[entryId] = cached;
 
-    final body = _source.body(entryId);
-    if (body == null) throw ContentNotFoundException('tafsir entry $entryId');
+    final row = _source.body(entryId);
+    if (row == null) throw ContentNotFoundException('tafsir entry $entryId');
     final watch = Stopwatch()..start();
-    final document = await TafsirBodyCodec.decodeAsync(body);
-    AppLog.info('tafsir', 'entry $entryId: ${body.length} B decoded in ${watch.elapsedMilliseconds} ms');
+    final document = await TafsirBodyCodec.decodeAsync(row.body, dictionary: row.dictionary);
+    AppLog.info('tafsir', 'entry $entryId: ${row.body.length} B decoded in ${watch.elapsedMilliseconds} ms');
 
     _documents[entryId] = document;
     if (_documents.length > cacheSize) _documents.remove(_documents.keys.first);

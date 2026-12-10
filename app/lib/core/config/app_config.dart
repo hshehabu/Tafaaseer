@@ -10,12 +10,13 @@ abstract final class ContentDbConfig {
 
   /// Bump whenever an app update ships a new tafaseer.db. The app then
   /// replaces its on-device copy on the next launch.
-  static const bundleVersion = 5;
+  static const bundleVersion = 7;
 
   /// The schema this code understands (PRAGMA user_version of the database).
   /// Version 2 added the mushaf page layout (mushaf_lines, mushaf_words),
-  /// version 3 the text ayahs are searched by (ayahs.text_search).
-  static const schemaVersion = 3;
+  /// version 3 the text ayahs are searched by (ayahs.text_search),
+  /// version 4 a zlib dictionary per tafsir (tafsir_dictionaries).
+  static const schemaVersion = 4;
 }
 
 abstract final class QuranFontConfig {

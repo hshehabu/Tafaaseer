@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/config/app_config.dart';
+import '../../../../core/device/screen_awake.dart';
 import '../../../../core/domain/ayah_ref.dart';
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/theme/app_palette.dart';
@@ -23,7 +24,7 @@ import '../widgets/search_sheet.dart';
 /// The app's one screen: the Madani mushaf, page by page. Long-press an ayah
 /// for its tafsir. A tap shows a slim title at the top (surah, juz, page) and
 /// a bar at the bottom, under the thumb: the index, the reader's notes, jump
-/// to an ayah, and settings, each as a sheet over the page.
+/// to an ayah, each as a sheet over the page, and settings on their own screen.
 class ReaderPage extends ConsumerStatefulWidget {
   const ReaderPage({super.key, required this.target, this.highlight = false});
 
@@ -44,6 +45,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
   Timer? _saveTimer;
   Timer? _highlightTimer;
   Timer? _hintTimer;
+  late final AppLifecycleListener _lifecycle;
   bool _hintVisible = true;
 
   /// Only the mushaf text: the top bar is hidden (toggled by a tap on the page).
@@ -79,6 +81,10 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
     ]);
     if (widget.highlight && location != null) _flashHighlight(location.ayahId);
     _scheduleSave(); // the page it opens on counts as read too
+    // The mushaf, and every sheet over it, keeps the screen on.
+    void keepAwake() => ScreenAwake.reading(ref.read(settingsProvider).keepAwake).ignore();
+    keepAwake();
+    _lifecycle = AppLifecycleListener(onResume: keepAwake);
     // The hint covers the bottom lines, so it only stays a few seconds.
     _hintTimer = Timer(const Duration(seconds: 6), () {
       if (mounted) setState(() => _hintVisible = false);
@@ -92,6 +98,8 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
+    ScreenAwake.reading(false).ignore();
     _saveTimer?.cancel();
     _highlightTimer?.cancel();
     _hintTimer?.cancel();
@@ -134,7 +142,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
   Future<void> _openTafsir(int ayahId, {bool showNote = false}) async {
     HapticFeedback.selectionClick().ignore();
     _highlightTimer?.cancel();
-    // The reader found the long-press: the hint has done its job.
+    // The reader found the tafsir: the hint has done its job.
     if (!ref.read(settingsProvider).tafsirHintSeen) {
       ref.read(settingsProvider.notifier).update((s) => s.copyWith(tafsirHintSeen: true));
     }
@@ -242,6 +250,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(settingsProvider.select((s) => s.keepAwake), (_, on) => ScreenAwake.reading(on).ignore());
     final page = ref.watch(mushafPageProvider(_page));
     final showHint = _hintVisible && !ref.watch(settingsProvider.select((s) => s.tafsirHintSeen));
     final palette = AppPalette.of(context);
@@ -281,11 +290,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
         SoftBarButton(icon: Icons.format_list_bulleted_rounded, label: AppStrings.indexShort, onTap: _openIndex),
         SoftBarButton(icon: Icons.edit_note_rounded, label: AppStrings.myNote, onTap: () => _openIndex(tab: 2)),
         SoftBarButton(icon: Icons.search_rounded, label: AppStrings.searchShort, onTap: _search),
-        SoftBarButton(
-          icon: Icons.tune_rounded,
-          label: AppStrings.settingsShort,
-          onTap: () => showSettingsSheet(context),
-        ),
+        SoftBarButton(icon: Icons.tune_rounded, label: AppStrings.settingsShort, onTap: () => openSettings(context)),
       ],
     );
 
@@ -329,7 +334,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
                           final page = MushafPageView(
                             pageNumber: index + 1,
                             highlightedAyahId: _highlighted,
-                            onAyahLongPress: _openTafsir,
+                            onAyahOpen: _openTafsir,
                             onTap: _toggleFocus,
                             fromTop: landscape,
                           );

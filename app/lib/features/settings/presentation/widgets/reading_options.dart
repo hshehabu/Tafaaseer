@@ -1,86 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/arabic/arabic_text.dart';
 import '../../../../core/config/app_config.dart';
-import '../../../../core/l10n/app_language.dart';
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/theme/app_palette.dart';
-import '../../../../core/widgets/soft_choice.dart';
 import '../../domain/entities/reader_settings.dart';
-import '../settings_providers.dart';
-
-/// Reader settings, shown in a sheet over the mushaf so changes (the theme
-/// above all) can be seen on the page while choosing.
-class SettingsView extends ConsumerWidget {
-  const SettingsView({super.key, this.controller, required this.onShowIntro});
-
-  final VoidCallback onShowIntro;
-
-  /// The sheet's scroll controller, so dragging the list also moves the sheet.
-  final ScrollController? controller;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsProvider);
-    final settingsController = ref.read(settingsProvider.notifier);
-    final theme = Theme.of(context);
-
-    return ListView(
-      controller: controller,
-      padding: const EdgeInsets.only(bottom: 24),
-      children: [
-        ListTile(title: Text(AppStrings.language, style: theme.textTheme.titleSmall)),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SoftChoice(
-            options: const [(AppLanguage.arabic, 'العربية'), (AppLanguage.english, 'English')],
-            selected: AppLanguage.current,
-            onSelected: (l) => settingsController.update((c) => c.copyWith(language: l)),
-          ),
-        ),
-        ListTile(title: Text(AppStrings.theme, style: theme.textTheme.titleSmall)),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: ThemeOptions(
-            selected: settings.theme,
-            onSelected: (t) => settingsController.update((c) => c.copyWith(theme: t)),
-          ),
-        ),
-        const SizedBox(height: 12),
-        ListTile(title: Text(AppStrings.readingPreferences, style: theme.textTheme.titleSmall)),
-        TafsirSizeSlider(
-          settings: settings,
-          onChanged: (v) => settingsController.update((c) => c.copyWith(tafsirFontSize: v)),
-        ),
-        _SliderTile(
-          label: AppStrings.tafsirLineHeight,
-          value: settings.tafsirLineHeight,
-          range: ReaderSettings.lineHeightRange,
-          display: AppStrings.decimal(settings.tafsirLineHeight, 1),
-          onChanged: (v) => settingsController.update((c) => c.copyWith(tafsirLineHeight: v)),
-        ),
-        TafsirPreview(settings: settings),
-        SwitchListTile(
-          title: Text(AppStrings.showTashkeel),
-          value: settings.showTashkeel,
-          onChanged: (v) => settingsController.update((c) => c.copyWith(showTashkeel: v)),
-        ),
-        SwitchListTile(
-          title: Text(AppStrings.hideIsnad),
-          subtitle: Text(AppStrings.hideIsnadHint),
-          value: settings.hideIsnad,
-          onChanged: (v) => settingsController.update((c) => c.copyWith(hideIsnad: v)),
-        ),
-        ListTile(
-          title: Text(AppStrings.showIntro),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: onShowIntro,
-        ),
-      ],
-    );
-  }
-}
 
 /// The tafsir text size, here and in the introduction.
 class TafsirSizeSlider extends StatelessWidget {
@@ -90,7 +14,7 @@ class TafsirSizeSlider extends StatelessWidget {
   final ValueChanged<double> onChanged;
 
   @override
-  Widget build(BuildContext context) => _SliderTile(
+  Widget build(BuildContext context) => SettingSlider(
     label: AppStrings.tafsirFontSize,
     value: settings.tafsirFontSize,
     range: ReaderSettings.tafsirFontRange,
@@ -99,8 +23,10 @@ class TafsirSizeSlider extends StatelessWidget {
   );
 }
 
-class _SliderTile extends StatelessWidget {
-  const _SliderTile({
+/// A slider under its name, with its value in a small pill.
+class SettingSlider extends StatelessWidget {
+  const SettingSlider({
+    super.key,
     required this.label,
     required this.value,
     required this.range,
@@ -116,10 +42,53 @@ class _SliderTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      title: Text(label),
-      trailing: Text(display),
-      subtitle: Slider(value: value.clamp(range.min, range.max), min: range.min, max: range.max, onChanged: onChanged),
+    final palette = AppPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500, color: palette.title),
+                ),
+              ),
+              Container(
+                constraints: const BoxConstraints(minWidth: 44),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: palette.canvas,
+                  borderRadius: BorderRadius.circular(AppPalette.controlRadius),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  display,
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: palette.primaryDark),
+                ),
+              ),
+            ],
+          ),
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 4,
+              activeTrackColor: palette.primary,
+              inactiveTrackColor: palette.secondaryNeutral,
+              thumbColor: palette.primary,
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 18),
+              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
+            ),
+            child: Slider(
+              value: value.clamp(range.min, range.max),
+              min: range.min,
+              max: range.max,
+              onChanged: onChanged,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -237,9 +206,12 @@ class _ThemeTile extends StatelessWidget {
 /// Two lines of tafsir in the chosen size, line spacing and diacritics, so the
 /// sliders can be judged without opening a tafsir.
 class TafsirPreview extends StatelessWidget {
-  const TafsirPreview({super.key, required this.settings});
+  const TafsirPreview({super.key, required this.settings, this.background});
 
   final ReaderSettings settings;
+
+  /// The box behind the text, when the default would match the surface it sits on.
+  final Color? background;
 
   static const _quote = 'الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ';
   static const _bracket = TextStyle(
@@ -265,7 +237,7 @@ class TafsirPreview extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       decoration: BoxDecoration(
-        color: palette.controlSurface,
+        color: background ?? palette.controlSurface,
         borderRadius: BorderRadius.circular(AppPalette.cardRadius),
       ),
       child: Text.rich(

@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tafaseer/core/database/content_database.dart';
 import 'package:tafaseer/core/domain/ayah_ref.dart';
@@ -54,6 +57,18 @@ void main() {
   test('GetAyahTafsirs opens on the default tafsir (al-Muyassar)', () async {
     final result = await GetAyahTafsirs(repo)(10);
     expect(result.entries[result.initialIndex].source.slug, 'muyassar');
+  });
+
+  test('codec reads a body the pipeline compressed with a dictionary', () {
+    // Made by pipeline/tafaseer_pipeline/dictionary.py with this small dictionary.
+    final dictionary = base64.decode(
+      'eyJ2IjoxLCJwIjpbeyJrIjoicCIsInMiOltbMCwi2YLYp9mEINij2KjZiCDYrNi52YHYsTog2YrYudmG2Yog2KjYsNmE2YM=',
+    );
+    final body = base64.decode('ePnd7SI7q6aOMQogdTebb6y6sfzGCqXY2NrYWgDexy1H');
+    final doc = TafsirBodyCodec.decode(body, dictionary: dictionary);
+    expect(doc.toPlainText(includeIsnad: true), 'قال أبو جعفر: يعني بذلك الكتاب');
+    // Without its dictionary the body can't be read.
+    expect(() => TafsirBodyCodec.decode(Uint8List.fromList(body)), throwsA(anything));
   });
 
   test('codec rejects a damaged body', () {

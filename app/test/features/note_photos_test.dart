@@ -30,7 +30,7 @@ void main() {
     final container = ProviderContainer(overrides: [preferencesProvider.overrideWithValue(prefs)]);
     addTearDown(container.dispose);
     const kahf = AyahRef(18, 10);
-    container.read(notesProvider.notifier).write(const AyahRef(1, 1), 'نص');
+    container.read(notesProvider.notifier).write(const AyahRef(1, 1), 'نص').ignore();
 
     expect(container.read(hasNoteProvider(kahf)), isTrue);
     expect(container.read(notedAyahsProvider), {kahf, const AyahRef(1, 1)});

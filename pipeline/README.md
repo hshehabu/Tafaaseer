@@ -97,6 +97,18 @@ It hides 16% of al-Tabari's words, 6–7% of Ibn Kathir's and al-Baghawi's, and 
 - **Al-Tabari's 11 old-style ayahs** (for example 112:1–4) quote the Quran in spaced parentheses `( … )`. These become quotes only in ayahs that have no braces at all.
 - **Ayahs explained together with the one before:** in the source, their row holds only their own quote (al-Baghawi 3:5) or an empty `<br>` (al-Tabari 26:16), and the ayah before quotes both. Such an ayah joins the entry before it.
 
+## Corrections
+
+The Tafsir Center editions are one running text cut into a row per ayah, and some cuts slipped. `corrections.py` lists every known case, and `rebuild.py` applies it during the build:
+
+- **Misfiled or cut commentary** is moved to its ayah, or joined with its neighbour ("Covers ayahs 8–9").
+- **Lost passages** come from QUL's edition: four al-Baghawi rows that stop at 32,767 characters, the start of his 2:251, his 29:15, and al-Tabari's 24:34.
+- **One passage repeated on several ayahs** (common in Ibn Kathir) becomes one entry.
+- **Page headers** in al-Baghawi, which quoted the next ayahs before explaining this one, are dropped (about 300).
+- **Ayahs al-Baghawi passes over** (21) say so, instead of showing the commentary of the ayah before.
+
+Wording is never changed. The list was made for the pinned source revisions, so check it again when they change.
+
 ## Mushaf pages
 
 `mushaf.py` downloads the 604 pages (cached in `cache/mushaf/`) and builds the page layout the app draws with the Hafs font:
@@ -108,7 +120,7 @@ It hides 16% of al-Tabari's words, 6–7% of Ibn Kathir's and al-Baghawi's, and 
 
 The layout comes from the V2 Madani print. The app draws it with the single KFGQPC Hafs font, not the 604 per-page V2 fonts (about 100 MB), so line breaks match the print and word shapes are the digital Hafs font's.
 
-## Database format (schema version 3)
+## Database format (schema version 4)
 
 `PRAGMA user_version` holds the schema version, and the `meta` table holds `schema_version`, `body_format_version`, `built_at` and the source credits.
 
@@ -118,11 +130,12 @@ The layout comes from the V2 Madani print. The app draws it with the single KFGQ
 | `ayahs` | 6,236 | `id` 1..6236, `surah`, `ayah`, `text` (KFGQPC Hafs), `text_simple`, `juz`, `hizb`, `rub`, `page`, `sajda`, `text_search` |
 | `tafsirs` | 6 | `slug`, `name_ar`, `short_name_ar` (pill label), `author_ar`, `died_hijri`, `sort_order` (pill order), `is_default` (al-Muyassar) |
 | `tafsir_entries` | ~22,000 | `first_ayah_id`..`last_ayah_id`, `words`, `words_without_isnad`, `body` |
+| `tafsir_dictionaries` | 7 | `tafsir_id` → `dictionary`, the zlib preset dictionary of that tafsir's bodies (32 KB) |
 | `tafsir_ayahs` | 37,416 | maps (`ayah_id`, `tafsir_id`) to `entry_id`; keyed by ayah first, so one lookup returns all six tafsirs |
 | `mushaf_lines` | 9,046 | (`page`, `line`) → `kind` (`ayah`, `surah`, `basmala`), `surah` for title and bismillah lines, `first_word`..`last_word` for ayah lines |
 | `mushaf_words` | 83,665 | `id` in mushaf order, `ayah_id`, `is_end` (the end-of-ayah number), `text` (KFGQPC Hafs) |
 
-Schema 3 added `ayahs.text_search`, what the app's search looks in: the modern spelling, `|`, then the mushaf's own letters, both without diacritics (see `search.py`). Schema 2 added the two `mushaf_` tables. A page loads with two indexed queries, about 0.2 ms:
+Schema 4 added `tafsir_dictionaries`. Schema 3 added `ayahs.text_search`, what the app's search looks in: the modern spelling, `|`, then the mushaf's own letters, both without diacritics (see `search.py`). Schema 2 added the two `mushaf_` tables. A page loads with two indexed queries, about 0.2 ms:
 
 ```sql
 SELECT line, kind, surah, first_word, last_word FROM mushaf_lines WHERE page = ? ORDER BY line;
@@ -144,7 +157,7 @@ ORDER BY t.sort_order;
 
 ### `body`
 
-`body` is zlib-compressed UTF-8 JSON. In Dart: `jsonDecode(utf8.decode(zlib.decode(body)))`.
+`body` is UTF-8 JSON, zlib-compressed with its tafsir's dictionary from `tafsir_dictionaries` (see `dictionary.py`). In Dart: `jsonDecode(utf8.decode(ZLibDecoder(dictionary: dict).convert(body)))`. In Python: `dictionary.decompress(body, dict)`.
 
 ```json
 {"v": 1, "p": [
@@ -176,7 +189,7 @@ The reading-time badge is `words / 150` minutes, or `words_without_isnad / 150` 
 
 ## Size
 
-The database is 53.8 MB on disk: about 35 MB of compressed tafsir text, 2 MB of Quran text, 2.5 MB of mushaf layout, and per-row SQLite overhead. The bodies are already compressed, so the APK only shrinks it to about 37 MB. If size becomes a problem, per-tafsir zlib dictionaries (Dart's `ZLibDecoder` supports `dictionary`) would shrink the short entries the most.
+The database is 43.6 MB on disk: about 30 MB of compressed tafsir text, 2 MB of Quran text, 2.5 MB of mushaf layout, and per-row SQLite overhead. The bodies are already compressed, so the APK can't shrink them further. Each entry is compressed on its own, which suits reading one entry at a time; the per-tafsir dictionaries hold the words and JSON a tafsir repeats on every page, so the bodies are about 23% smaller than with plain zlib (45% for the short tafsirs).
 
 ## Licences and credits
 

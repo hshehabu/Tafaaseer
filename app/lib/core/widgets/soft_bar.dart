@@ -53,10 +53,13 @@ class SoftGlass extends StatelessWidget {
 /// under the thumb. The first button is on the right in every language, so
 /// nothing changes place when the language does.
 class SoftBar extends StatelessWidget {
-  const SoftBar({super.key, required this.children});
+  const SoftBar({super.key, required this.children, this.compact = false});
 
   /// [SoftBarButton]s.
   final List<Widget> children;
+
+  /// Smaller, and more see-through: over text being read, as in the tafsir sheet.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -68,16 +71,32 @@ class SoftBar extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 18),
           child: SoftGlass(
-            radius: 32,
+            radius: compact ? 26 : 32,
+            opacity: compact ? 0.5 : 0.72,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              child: Row(textDirection: TextDirection.rtl, mainAxisSize: MainAxisSize.min, children: children),
+              padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 8, vertical: compact ? 2 : 3),
+              child: _Compact(
+                compact: compact,
+                child: Row(textDirection: TextDirection.rtl, mainAxisSize: MainAxisSize.min, children: children),
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Tells the buttons inside a [SoftBar] whether it is the compact one.
+class _Compact extends InheritedWidget {
+  const _Compact({required this.compact, required super.child});
+
+  final bool compact;
+
+  static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_Compact>()?.compact ?? false;
+
+  @override
+  bool updateShouldNotify(_Compact old) => old.compact != compact;
 }
 
 /// An icon with one short word under it.
@@ -93,10 +112,12 @@ class SoftBarButton extends StatelessWidget {
 
   /// The most room it takes; on a narrow phone the buttons share what there is.
   static const _width = 86.0;
+  static const _compactWidth = 62.0;
 
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
+    final compact = _Compact.of(context);
     final color = onTap == null
         ? palette.muted.withValues(alpha: 0.45)
         : active
@@ -113,20 +134,25 @@ class SoftBarButton extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(28),
           child: SizedBox(
-            width: _width,
-            height: 56,
+            width: compact ? _compactWidth : _width,
+            height: compact ? 46 : 56,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, size: 22, color: color),
-                const SizedBox(height: 4),
+                Icon(icon, size: compact ? 18 : 22, color: color),
+                SizedBox(height: compact ? 3 : 4),
                 // Shrinks rather than cuts off, at any system font size.
                 Flexible(
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(
                       label,
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: color, height: 1.15),
+                      style: TextStyle(
+                        fontSize: compact ? 10.5 : 12,
+                        fontWeight: FontWeight.w500,
+                        color: color,
+                        height: 1.15,
+                      ),
                     ),
                   ),
                 ),

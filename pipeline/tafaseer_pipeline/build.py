@@ -4,11 +4,10 @@ import json
 import sqlite3
 import sys
 import time
-import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import BODY_FORMAT_VERSION, SCHEMA_VERSION, center, config, loaders, mushaf, quran, search, sources
+from . import BODY_FORMAT_VERSION, SCHEMA_VERSION, center, config, corrections, dictionary, loaders, mushaf, quran, rebuild, search, sources
 from .clean import clean_entry
 
 SCHEMA = """
@@ -57,7 +56,11 @@ CREATE TABLE tafsir_entries (
   last_ayah_id        INTEGER NOT NULL,
   words               INTEGER NOT NULL,     -- for the reading-time badge
   words_without_isnad INTEGER NOT NULL,
-  body                BLOB NOT NULL         -- zlib-compressed UTF-8 JSON, see README
+  body                BLOB NOT NULL         -- zlib-compressed UTF-8 JSON with its tafsir's dictionary, see README
+);
+CREATE TABLE tafsir_dictionaries (
+  tafsir_id  INTEGER PRIMARY KEY REFERENCES tafsirs(id),
+  dictionary BLOB NOT NULL                 -- zlib preset dictionary for this tafsir's bodies
 );
 CREATE TABLE tafsir_ayahs (
   ayah_id   INTEGER NOT NULL,
@@ -87,6 +90,19 @@ def _source_label(tafsir: config.Tafsir, qul_path: Path | None) -> str:
     if qul_path:
         return f"QUL resource {tafsir.qul_id} ({qul_path.name})"
     return f"QUL resource {tafsir.qul_id} via spa5k/tafsir_api@{config.MIRROR_COMMIT[:12]}"
+
+
+def _load(tafsir: config.Tafsir, index: loaders.AyahIndex) -> tuple[list[loaders.RawEntry], str]:
+    """The source's entries with the known misfiled, cut and lost passages put right (corrections.py)."""
+    entries, source = _load_raw(tafsir, index)
+    if tafsir.slug in corrections.NOT_EXPLAINED:
+        entries = rebuild.mark_not_explained(entries, *corrections.NOT_EXPLAINED[tafsir.slug], index)
+    entries = rebuild.rebuild(entries, corrections.REBUILT.get(tafsir.slug, ""), index)
+    if passages := corrections.FROM_QUL.get(tafsir.slug):
+        qul = loaders.load_mirror(sources.mirror_files(tafsir), index)
+        entries = rebuild.fill_from_qul(entries, passages, qul, index)
+        source += f"; {len(passages)} passages from QUL resource {tafsir.qul_id}"
+    return entries, source
 
 
 def _load_raw(tafsir: config.Tafsir, index: loaders.AyahIndex) -> tuple[list[loaders.RawEntry], str]:
@@ -145,7 +161,7 @@ def build(out: Path, only: list[str] | None = None, allow_gaps: bool = False) ->
     for order, tafsir in enumerate(tafsirs, start=1):
         print(f"{tafsir.slug} ...", file=sys.stderr)
         tafsir_id = config.TAFSIRS.index(tafsir) + 1
-        raw_entries, source = _load_raw(tafsir, index)
+        raw_entries, source = _load(tafsir, index)
         attached = loaders.attach_gaps_to_neighbours(raw_entries, index) if tafsir.attach_gaps_to_previous else 0
         stats = {"entries": 0, "ayahs": 0, "attached_gaps": attached, "words": 0, "isnad_words": 0, "isnads": 0, "notes": 0,
                  "notes_unplaced": 0, "unclosed_brackets": 0, "cross_surah_entries": 0, "empty_after_clean": 0,
@@ -164,9 +180,8 @@ def build(out: Path, only: list[str] | None = None, allow_gaps: bool = False) ->
             if surah_of[first] != surah_of[last]:
                 stats["cross_surah_entries"] += 1
             payload = json.dumps(cleaned, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-            body = zlib.compress(payload, 9)
             entry_id = len(entry_rows) + 1 + tafsir_id * 1_000_000
-            entry_rows.append((entry_id, tafsir_id, first, last, st["words"], st["words_without_isnad"], body))
+            entry_rows.append((entry_id, tafsir_id, first, last, st["words"], st["words_without_isnad"], payload))
             for ayah_id in raw.ayah_ids:
                 if ayah_id in covered:
                     errors.append(f"{tafsir.slug}: ayah {index.key_of[ayah_id]} is in two entries")
@@ -181,7 +196,6 @@ def build(out: Path, only: list[str] | None = None, allow_gaps: bool = False) ->
             stats["notes_unplaced"] += st["notes"] - st["notes_placed"]
             stats["unclosed_brackets"] += st["unclosed_brackets"]
             stats["raw_bytes"] += len(raw.text.encode("utf-8"))
-            stats["body_bytes"] += len(body)
             if st["words"] > stats["longest_entry_words"]:
                 s, a = index.key_of[first]
                 stats["longest_entry_words"], stats["longest_entry"] = st["words"], f"{s}:{a}"
@@ -193,6 +207,11 @@ def build(out: Path, only: list[str] | None = None, allow_gaps: bool = False) ->
             sample = ", ".join(f"{s}:{a}" for s, a in missing[:10])
             msg = f"{tafsir.slug}: {len(missing)} ayahs have no tafsir text (first: {sample})"
             (print(f"  warning: {msg}", file=sys.stderr) if allow_gaps else errors.append(msg))
+        # Compress once every payload is known: the dictionary is trained on them.
+        zdict = dictionary.train([row[6] for row in entry_rows])
+        entry_rows = [(*row[:6], dictionary.compress(row[6], zdict)) for row in entry_rows]
+        stats["body_bytes"] = sum(len(row[6]) for row in entry_rows)
+        con.execute("INSERT INTO tafsir_dictionaries VALUES (?, ?)", (tafsir_id, zdict))
         con.executemany("INSERT INTO tafsir_entries VALUES (?,?,?,?,?,?,?)", entry_rows)
         con.executemany("INSERT INTO tafsir_ayahs VALUES (?,?,?)", map_rows)
         con.execute("INSERT INTO tafsirs VALUES (?,?,?,?,?,?,?,?,?,?)",

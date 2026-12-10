@@ -22,25 +22,42 @@ import '../../../notes/presentation/providers/notes_providers.dart';
 import '../../../notes/presentation/widgets/note_audio.dart';
 import '../../../notes/presentation/widgets/note_photos.dart';
 
-/// The ways to add something to a note, each one tap away.
-List<({IconData icon, String label, VoidCallback onTap})> noteAdders(
-  BuildContext context,
-  WidgetRef ref,
-  AyahRef ayah,
-) => [
-  (
-    icon: Icons.photo_camera_outlined,
-    label: AppStrings.camera,
-    onTap: () => addNotePhoto(context, ref, ayah, ImageSource.camera),
-  ),
-  (
-    icon: Icons.photo_library_outlined,
-    label: AppStrings.gallery,
-    onTap: () => addNotePhoto(context, ref, ayah, ImageSource.gallery),
-  ),
-  (icon: Icons.mic_none_rounded, label: AppStrings.record, onTap: () => startNoteRecording(context, ref, ayah)),
-  (icon: Icons.audio_file_outlined, label: AppStrings.audioFile, onTap: () => addNoteAudioFile(context, ref, ayah)),
-];
+/// What can be added to [ayah]'s note, in a small sheet behind the one "+".
+Future<void> showNoteAdders(BuildContext context, WidgetRef ref, AyahRef ayah) async {
+  // The keyboard goes first: the sheet's recording bar is hidden behind it.
+  FocusManager.instance.primaryFocus?.unfocus();
+  final adders = <(IconData, String, VoidCallback)>[
+    (Icons.photo_camera_outlined, AppStrings.camera, () => addNotePhoto(context, ref, ayah, ImageSource.camera)),
+    (Icons.photo_library_outlined, AppStrings.gallery, () => addNotePhoto(context, ref, ayah, ImageSource.gallery)),
+    (Icons.mic_none_rounded, AppStrings.record, () => startNoteRecording(context, ref, ayah)),
+    (Icons.audio_file_outlined, AppStrings.audioFile, () => addNoteAudioFile(context, ref, ayah)),
+  ];
+  final add = await showModalBottomSheet<VoidCallback>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (icon, label, onTap) in adders)
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                leading: Icon(icon, color: AppPalette.of(context).primary),
+                title: Text(label),
+                onTap: () => Navigator.of(context).pop(onTap),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (context.mounted) add?.call();
+}
 
 /// One piece of the note being edited: a run of text (with its own field) or
 /// an attachment ([photo] is its file name: a photo, or audio). The key keeps each piece's widget when others move around it, and
@@ -104,6 +121,11 @@ class _AyahNoteEditorState extends ConsumerState<AyahNoteEditor> {
   /// Changed since the last save. Only opening a note never rewrites it.
   bool _dirty = false;
 
+  /// The last change is on the phone: "Saved" shows under the note.
+  bool _saved = false;
+
+  late final AppLifecycleListener _lifecycle;
+
   /// The text the reader was last in: a new photo goes at its cursor.
   _Block? _lastText;
 
@@ -121,6 +143,14 @@ class _AyahNoteEditorState extends ConsumerState<AyahNoteEditor> {
   void initState() {
     super.initState();
     _notes = ref.read(notesProvider.notifier);
+    // Leaving the app right after typing: the phone may close it before the pause is over.
+    _lifecycle = AppLifecycleListener(
+      onInactive: () {
+        if (!_dirty) return;
+        _saveTimer?.cancel();
+        _save();
+      },
+    );
     _photos = ref.read(notePhotosProvider.notifier);
     final parsed = parseNote(ref.read(noteProvider(widget.ayah)), ref.read(notePhotosOfProvider(widget.ayah)));
     _blocks = [for (final b in parsed) _make(b)];
@@ -141,6 +171,7 @@ class _AyahNoteEditorState extends ConsumerState<AyahNoteEditor> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _saveTimer?.cancel();
     _autoScroll?.stopAutoScroll();
     // Right after this frame's teardown: providers can't change during it.
@@ -154,23 +185,26 @@ class _AyahNoteEditorState extends ConsumerState<AyahNoteEditor> {
   String get _serialized => serializeNote([for (final b in _blocks) b.toNote()]);
 
   /// Saves the note as it is now, whenever the result is called.
-  VoidCallback _saver() {
+  Future<bool> Function() _saver() {
     final ayah = widget.ayah;
     final order = [for (final b in _blocks) ?b.photo];
     final text = _serialized;
     return () {
       _photos.setOrder(ayah, order);
-      _notes.write(ayah, text);
+      return _notes.write(ayah, text);
     };
   }
 
-  void _save() {
+  Future<void> _save() async {
     _dirty = false;
-    _saver()();
+    final saved = await _saver()();
+    // Typed on meanwhile: that is not saved yet.
+    if (mounted && !_dirty) setState(() => _saved = saved);
   }
 
   void _scheduleSave() {
     _dirty = true;
+    if (_saved) setState(() => _saved = false);
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 400), _save);
   }
@@ -459,22 +493,38 @@ class _AyahNoteEditorState extends ConsumerState<AyahNoteEditor> {
             ),
           ),
         ),
-        // While typing, the sheet's action bar (which has these buttons) is hidden.
-        if (MediaQuery.viewInsetsOf(context).bottom > 0)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-              child: Row(
-                textDirection: TextDirection.rtl,
-                children: [
-                  for (final add in noteAdders(context, ref, widget.ayah)) ...[
-                    IconButton.filledTonal(tooltip: add.label, icon: Icon(add.icon, size: 21), onPressed: add.onTap),
-                    const SizedBox(width: 6),
-                  ],
-                ],
-              ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Row(
+              textDirection: TextDirection.rtl,
+              children: [
+                // While typing, the sheet's action bar (which has this button) is hidden.
+                if (MediaQuery.viewInsetsOf(context).bottom > 0)
+                  IconButton.filledTonal(
+                    tooltip: AppStrings.addToNote,
+                    icon: const Icon(Icons.add_rounded, size: 22),
+                    onPressed: () => showNoteAdders(context, ref, widget.ayah),
+                  ),
+                const Spacer(),
+                AnimatedOpacity(
+                  opacity: _saved ? 1 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: Row(
+                    key: const ValueKey('note_saved'),
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.check_rounded, size: 16, color: palette.muted),
+                      const SizedBox(width: 4),
+                      Text(AppStrings.saved, style: TextStyle(fontSize: 12.5, color: palette.muted)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
             ),
           ),
+        ),
         SliverFillRemaining(
           hasScrollBody: false,
           child: GestureDetector(

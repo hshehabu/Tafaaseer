@@ -4,10 +4,9 @@ import argparse
 import json
 import sqlite3
 import sys
-import zlib
 from pathlib import Path
 
-from . import config, mushaf, sources
+from . import config, dictionary, mushaf, sources
 from .build import build
 
 _MARK = {1: ("﴿", "﴾"), 2: ("⟦سند: ", "⟧"), 3: ("[حاشية: ", "]"), 4: ("", "")}
@@ -57,18 +56,19 @@ def _show(args) -> int:
         return 1
     ayah_id, text = row
     print(text, "\n")
-    query = """SELECT t.slug, t.short_name_ar, e.first_ayah_id, e.last_ayah_id, e.words, e.words_without_isnad, e.body
+    dicts = dict(con.execute("SELECT tafsir_id, dictionary FROM tafsir_dictionaries"))
+    query = """SELECT t.id, t.slug, t.short_name_ar, e.first_ayah_id, e.last_ayah_id, e.words, e.words_without_isnad, e.body
                FROM tafsir_ayahs ta JOIN tafsirs t ON t.id = ta.tafsir_id JOIN tafsir_entries e ON e.id = ta.entry_id
                WHERE ta.ayah_id = ? {} ORDER BY t.sort_order"""
     params: list = [ayah_id]
     where = ""
     if args.tafsir:
         where, params = "AND t.slug = ?", [ayah_id, args.tafsir]
-    for slug, name, first, last, words, words_no_isnad, body in con.execute(query.format(where), params):
+    for tafsir_id, slug, name, first, last, words, words_no_isnad, body in con.execute(query.format(where), params):
         rng = con.execute("SELECT surah||':'||ayah FROM ayahs WHERE id IN (?, ?) ORDER BY id", (first, last)).fetchall()
         span = rng[0][0] if first == last else f"{rng[0][0]}–{rng[-1][0].split(':')[1]}"
         print(f"=== {name} ({slug}) · {span} · {words:,} words, {words_no_isnad:,} without isnad")
-        doc = json.loads(zlib.decompress(body))
+        doc = json.loads(dictionary.decompress(body, dicts.get(tafsir_id, b"")))
         for p in doc["p"]:
             if p["k"] == "hr":
                 print("   * * *")

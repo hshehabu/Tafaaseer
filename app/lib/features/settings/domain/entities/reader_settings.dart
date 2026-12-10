@@ -13,6 +13,7 @@ class ReaderSettings {
     this.tafsirLineHeight = 1.9,
     this.showTashkeel = true,
     this.hideIsnad = false,
+    this.keepAwake = true,
     this.tafsirHintSeen = false,
     this.swipeHintSeen = false,
     this.introSeen = false,
@@ -33,6 +34,9 @@ class ReaderSettings {
   /// Collapse chains of narrators into a tappable marker (C1).
   final bool hideIsnad;
 
+  /// The screen stays on while the mushaf is open.
+  final bool keepAwake;
+
   /// The one-time "long-press an ayah" hint was dismissed (E1).
   final bool tafsirHintSeen;
 
@@ -49,6 +53,7 @@ class ReaderSettings {
     double? tafsirLineHeight,
     bool? showTashkeel,
     bool? hideIsnad,
+    bool? keepAwake,
     bool? tafsirHintSeen,
     bool? swipeHintSeen,
     bool? introSeen,
@@ -59,6 +64,7 @@ class ReaderSettings {
     tafsirLineHeight: tafsirLineHeight ?? this.tafsirLineHeight,
     showTashkeel: showTashkeel ?? this.showTashkeel,
     hideIsnad: hideIsnad ?? this.hideIsnad,
+    keepAwake: keepAwake ?? this.keepAwake,
     tafsirHintSeen: tafsirHintSeen ?? this.tafsirHintSeen,
     swipeHintSeen: swipeHintSeen ?? this.swipeHintSeen,
     introSeen: introSeen ?? this.introSeen,
@@ -73,6 +79,7 @@ class ReaderSettings {
       other.tafsirLineHeight == tafsirLineHeight &&
       other.showTashkeel == showTashkeel &&
       other.hideIsnad == hideIsnad &&
+      other.keepAwake == keepAwake &&
       other.tafsirHintSeen == tafsirHintSeen &&
       other.swipeHintSeen == swipeHintSeen &&
       other.introSeen == introSeen;
@@ -85,6 +92,7 @@ class ReaderSettings {
     tafsirLineHeight,
     showTashkeel,
     hideIsnad,
+    keepAwake,
     tafsirHintSeen,
     swipeHintSeen,
     introSeen,

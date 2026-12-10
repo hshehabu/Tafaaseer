@@ -41,19 +41,17 @@ abstract final class AppStrings {
 
   // Onboarding
   static String get otherLanguage => _t('English', 'العربية');
-  static String get welcomeTagline =>
-      _t('اقرأ المصحف، وافهم كل آية بضغطة واحدة', 'Read the mushaf, and understand any ayah with one press');
-  static String get welcomePoint1 =>
-      _t('سبعة تفاسير معتمدة، من الميسر إلى الطبري', 'Seven trusted Arabic tafsirs, from Al-Muyassar to At-Tabari');
+  static String get welcomeTagline => _t('اقرأ المصحف، وافهم ما تقرأ', 'Read the mushaf, and understand what you read');
+  static String get welcomePoint1 => _t('سبعة تفاسير معتمدة لكل آية', 'Seven trusted tafsirs for every ayah');
   static String get welcomePoint2 =>
       _t('ملاحظاتك على كل آية: كتابة وصور وصوت', 'Your own notes on any ayah: text, photos and voice');
   static String get welcomePoint3 => _t('يعمل كاملاً دون إنترنت ودون إعلانات', 'Works fully offline, with no ads');
   static String get start => _t('لنبدأ', 'Get started');
   static String get next => _t('التالي', 'Next');
   static String get back => _t('رجوع', 'Back');
-  static String get tryTitle => _t('جرّب: اضغط مطولاً على الآية', 'Press and hold the ayah');
+  static String get tryTitle => _t('جرّب: افتح تفسير الآية', 'Try it: open the tafsir');
   static String get tryBody =>
-      _t('هكذا تفتح تفسير أي آية وأنت تقرأ.', 'This is how you open the tafsir of any ayah while reading.');
+      _t('اضغط مطولاً على الآية، أو انقر على رقمها.', 'Press and hold the ayah, or tap its number.');
   static String get tryDone => _t('أحسنت! هذا كل ما تحتاجه.', 'Well done! That is it.');
   static String get tryMore =>
       _t('وانقر على الصفحة لإظهار الأزرار أو إخفائها.', 'Tap the page to show or hide the buttons.');
@@ -73,6 +71,10 @@ abstract final class AppStrings {
   static String get lookBody => _t('يمكنك تغييره لاحقاً من الضبط.', 'You can change it later in Settings.');
   static String get openMushaf => _t('افتح المصحف', 'Open the mushaf');
   static String get showIntro => _t('عرض المقدمة', 'Show the introduction');
+  static String get general => _t('عام', 'General');
+  static String get sendFeedback => _t('أرسل رأيك', 'Send feedback');
+  static String get report => _t('إبلاغ', 'Report');
+  static String get noBrowser => _t('تعذّر فتح المتصفح', 'Couldn’t open the browser');
 
   // Index
   static String get surahsTab => _t('السور', 'Surahs');
@@ -127,10 +129,8 @@ abstract final class AppStrings {
       _t('تظهر أول ${n(shown)} آية. أضف كلمة لتضييق البحث.', 'Showing the first $shown. Add a word to narrow it down.');
 
   // Reader
-  static String get longPressHint => _t(
-    'اضغط مطولاً على آية لعرض تفسيرها، وانقر على الصفحة لإظهار الأزرار',
-    'Press and hold an ayah for its tafsir. Tap the page to show the buttons.',
-  );
+  static String get longPressHint =>
+      _t('اضغط مطولاً على آية أو انقر على رقمها لعرض تفسيرها', 'Hold an ayah, or tap its number, for its tafsir');
   static String get gotIt => _t('حسناً', 'Got it');
   static String get swipeHint =>
       _t('اسحب النص يميناً أو يساراً للتنقل بين التفاسير', 'Swipe the text left or right to move between tafsirs');
@@ -151,6 +151,7 @@ abstract final class AppStrings {
   static String get open => _t('فتح', 'Open');
   static String get nextAyah => _t('الآية التالية', 'Next ayah');
   static String get previousAyah => _t('الآية السابقة', 'Previous ayah');
+  static String get chooseAyah => _t('اختيار آية أخرى', 'Choose another ayah');
   static String get backToTafsir => _t('التفسير', 'Tafsir');
   static String get isnad => _t('السند', 'Isnad');
   static String get footnote => _t('حاشية', 'Footnote');
@@ -164,10 +165,12 @@ abstract final class AppStrings {
   // The reader's note
   static String get myNote => _t('ملاحظاتي', 'My notes');
   static String get noteHint => _t('اكتب ملاحظتك على هذه الآية…', 'Write your note on this ayah…');
-  static String get camera => _t('الكاميرا', 'Camera');
-  static String get gallery => _t('المعرض', 'Gallery');
-  static String get record => _t('تسجيل', 'Record');
-  static String get audioFile => _t('ملف صوتي', 'Audio file');
+  static String get addToNote => _t('إضافة', 'Add');
+  static String get saved => _t('حُفظت', 'Saved');
+  static String get camera => _t('التقاط صورة', 'Take a photo');
+  static String get gallery => _t('صورة من المعرض', 'Photo from the gallery');
+  static String get record => _t('تسجيل صوتك', 'Record your voice');
+  static String get audioFile => _t('ملف صوتي من الهاتف', 'Audio file from the phone');
   static String get photoInNote => _t('صورة في الملاحظة', 'Photo in the note');
   static String get audioInNote => _t('مقطع صوتي في الملاحظة', 'Audio in the note');
   static String get dragHint =>
@@ -248,6 +251,7 @@ abstract final class AppStrings {
   static String get tafsirLineHeight => _t('تباعد أسطر التفسير', 'Tafsir line spacing');
   static String get readingPreferences => _t('تفضيلات القراءة', 'Reading preferences');
   static String get showTashkeel => _t('إظهار التشكيل (الحركات)', 'Show Arabic diacritics (Harakat)');
+  static String get keepAwake => _t('إبقاء الشاشة مضاءة', 'Keep the screen on');
   static String get hideIsnad => _t('إخفاء الأسانيد', 'Hide chains of narration');
   static String get hideIsnadHint =>
       _t('طيّ الأسانيد في أزرار قابلة للفتح', 'Collapse chains of narration into expandable buttons');

@@ -57,6 +57,21 @@ void main() {
     }
   }, skip: skip);
 
+  test('results start with the first letter', () async {
+    expect((await search('م')).ayahs, isNotEmpty);
+    expect((await surahs('م')), containsAll([5, 19, 47, 67]));
+    expect((await surahs('ص')).first, 38);
+    // The "ال" of most names doesn't count as their first letter.
+    expect((await surahs('ا')), allOf(contains(3), isNot(contains(2))));
+    expect((await surahs('عمران')), [3]);
+    expect((await surahs('k')), containsAll([18, 108]));
+    expect((await surahs('h')), containsAll([11, 15, 22]));
+    for (final q in ['al', 'al-', 'al-k']) {
+      expect(await surahs(q), contains(18), reason: q);
+    }
+    expect(await places('2:'), isNotEmpty);
+  }, skip: skip);
+
   test('places by number', () async {
     const kursi = (PlaceKind.ayah, AyahRef(2, 255));
     for (final q in ['2:255', '٢:٢٥٥', '2 255', 'البقرة ٢٥٥', 'baqarah 255', 'سورة البقرة آية ٢٥٥']) {

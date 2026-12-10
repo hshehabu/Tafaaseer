@@ -24,12 +24,16 @@ class SearchQuran {
   static final _ayahWord = RegExp(r'\s*(الايه|ايه|ayah|aya|verse)$');
   static final _arabicLetter = RegExp('[ء-ي]');
 
+  /// "2:" on the way to "2:255" is still a 2.
+  static String _fold(String input) =>
+      foldAyahText(input).toLowerCase().replaceFirst(RegExp(r'(?<=\d)[\s:/\-,.،]+$'), '');
+
   static const _pageWords = {'صفحه', 'الصفحه', 'ص', 'page', 'p', 'pg'};
   static const _juzWords = {'جز', 'الجز', 'juz', 'part', 'para'};
   static const _hizbWords = {'حزب', 'الحزب', 'hizb'};
 
   Future<QuranSearchResult> call(String input) async {
-    final query = foldAyahText(input).toLowerCase();
+    final query = _fold(input);
     if (query.isEmpty) return const QuranSearchResult();
     final surahs = await _repository.getSurahs();
 
@@ -60,7 +64,7 @@ class SearchQuran {
       );
     }
 
-    final hits = _arabicLetter.allMatches(query).length >= 2
+    final hits = _arabicLetter.hasMatch(query)
         ? _repository.searchAyahs(query, limit: ayahLimit)
         : (total: 0, hits: const <AyahHit>[]);
     return QuranSearchResult(surahs: _byName(surahs, query), ayahs: hits.hits, ayahTotal: hits.total);
@@ -89,7 +93,7 @@ class SearchQuran {
   /// whether an ayah matches [input], and which of its words do. A number
   /// alone is a surah, an ayah or a page.
   ({bool matches, AyahHit? hit}) Function(AyahRef ref) matcher(String input, List<Surah> surahs) {
-    final query = foldAyahText(input).toLowerCase();
+    final query = _fold(input);
     ({bool matches, AyahHit? hit}) Function(AyahRef) where(bool Function(AyahRef ref) test) =>
         (ref) => (matches: test(ref), hit: null);
     bool onPage(AyahRef ref, int n) => _repository.locate(ref)?.page == n;
@@ -120,26 +124,32 @@ class SearchQuran {
       return where((ref) => ref.ayah == n && (name.isEmpty || named.contains(ref.surah)));
     }
     final named = {for (final s in _byName(surahs, query)) s.id};
-    final words = _arabicLetter.allMatches(query).length >= 2;
+    final words = _arabicLetter.hasMatch(query);
     return (ref) {
       final hit = words ? _repository.findInAyah(ref, query) : null;
       return (matches: hit != null || named.contains(ref.surah), hit: hit);
     };
   }
 
-  /// Exact names first ("ق", "النور"), then names that start with or contain the query.
+  /// Exact names first ("ق", "النور"), then names that start with or contain
+  /// the query. One letter is the start of the name after its "ال" or "Al-",
+  /// which most names would match.
   static List<Surah> _byName(List<Surah> surahs, String query) {
     final arabic = query.replaceFirst(RegExp(r'^سوره\s*'), '');
-    final latin = latinKey(query.replaceFirst(RegExp(r'^(surah|surat|sura)\s+'), ''));
+    final latinQuery = query.replaceFirst(RegExp(r'^(surah|surat|sura)\s+'), '');
+    final latin = latinKey(latinQuery);
     final ranked = <(int, Surah)>[];
     for (final s in surahs) {
       final name = foldAyahText(s.nameAr);
-      final bare = name.startsWith('ال') ? name.substring(2) : name;
+      // "آل عمران" is a word and a name, not an article: found by either.
+      final family = name.startsWith('ال ');
+      final bare = name.startsWith('ال') ? name.substring(2).trimLeft() : name;
       final keys = {if (s.id <= surahNamesEn.length) latinKey(surahNamesEn[s.id - 1]), latinKey(s.nameTranslit)};
       final rank = arabic.isNotEmpty && (name == arabic || bare == arabic) || latin.isNotEmpty && keys.contains(latin)
           ? 0
-          : arabic.length >= 2 && (name.startsWith(arabic) || bare.startsWith(arabic)) ||
-                latin.length >= 2 && keys.any((k) => k.startsWith(latin))
+          : arabic.isNotEmpty && bare.startsWith(arabic) ||
+                (arabic.length >= 2 || family) && arabic.isNotEmpty && name.startsWith(arabic) ||
+                matchesLatin(s, latinQuery)
           ? 1
           : latin.length >= 3 && keys.any((k) => k.contains(latin))
           ? 2
@@ -152,9 +162,13 @@ class SearchQuran {
 
   /// Whether [query] (lower case) is the start of [s]'s name in Latin letters.
   static bool matchesLatin(Surah s, String query) {
+    if (s.id > surahNamesEn.length) return false;
+    final name = surahNamesEn[s.id - 1];
     final key = latinKey(query);
-    return key.length >= 2 &&
-        (latinKey(surahNamesEn[s.id - 1]).startsWith(key) || latinKey(s.nameTranslit).startsWith(key));
+    if (key.isNotEmpty && (latinKey(name).startsWith(key) || latinKey(s.nameTranslit).startsWith(key))) return true;
+    // "al" or "al-", on the way to "al-kahf".
+    final letters = query.toLowerCase().replaceAll(RegExp('[^a-z]'), '');
+    return letters.length >= 2 && name.toLowerCase().replaceAll(RegExp('[^a-z]'), '').startsWith(letters);
   }
 
   /// A forgiving key for Latin spellings: "Al-Baqarah", "baqara" and
@@ -166,7 +180,7 @@ class SearchQuran {
       .replaceAll(RegExp('e+|i+'), 'i')
       .replaceAll(RegExp('oo|ou|u+|o'), 'u')
       .replaceAllMapped(RegExp(r'([a-z])\1+'), (m) => m[1]!)
-      .replaceFirst(RegExp(r'h$'), '');
+      .replaceFirst(RegExp(r'(?<=.)h$'), '');
 }
 
 /// The words of [searchText] (`modern|uthmani`, see the pipeline's search.py)

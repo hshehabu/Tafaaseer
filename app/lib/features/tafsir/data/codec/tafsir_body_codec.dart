@@ -1,12 +1,13 @@
 import 'dart:convert';
-import 'dart:io' show zlib;
+import 'dart:io' show ZLibDecoder;
 import 'dart:isolate';
 import 'dart:typed_data';
 
 import '../../../../core/error/app_exception.dart';
 import '../../domain/entities/tafsir_document.dart';
 
-/// Decodes tafsir_entries.body: zlib-compressed UTF-8 JSON, body format v1
+/// Decodes tafsir_entries.body: zlib-compressed UTF-8 JSON, body format v1,
+/// compressed with its tafsir's preset dictionary from tafsir_dictionaries
 /// (documented in pipeline/README.md).
 abstract final class TafsirBodyCodec {
   /// Bodies larger than this are decoded on a background isolate so the UI
@@ -24,13 +25,15 @@ abstract final class TafsirBodyCodec {
 
   static const _spanKinds = [SpanKind.text, SpanKind.quran, SpanKind.isnad, SpanKind.note, SpanKind.reference];
 
-  static Future<TafsirDocument> decodeAsync(Uint8List body) =>
-      body.length > isolateThresholdBytes ? Isolate.run(() => decode(body)) : Future.value(decode(body));
+  static Future<TafsirDocument> decodeAsync(Uint8List body, {Uint8List? dictionary}) =>
+      body.length > isolateThresholdBytes
+      ? Isolate.run(() => decode(body, dictionary: dictionary))
+      : Future.value(decode(body, dictionary: dictionary));
 
-  static TafsirDocument decode(Uint8List body) {
+  static TafsirDocument decode(Uint8List body, {Uint8List? dictionary}) {
     final Object? json;
     try {
-      json = jsonDecode(utf8.decode(zlib.decode(body)));
+      json = jsonDecode(utf8.decode(ZLibDecoder(dictionary: dictionary).convert(body)));
     } on FormatException catch (e) {
       throw ContentDatabaseException('unreadable tafsir body', e);
     }

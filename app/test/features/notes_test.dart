@@ -15,11 +15,11 @@ void main() {
     const ayah = AyahRef(2, 255);
     final notes = container.read(notesProvider.notifier);
 
-    notes.write(ayah, 'آية الكرسي');
+    notes.write(ayah, 'آية الكرسي').ignore();
     expect(container.read(noteProvider(ayah)), 'آية الكرسي');
     expect(NotesRepositoryImpl(prefs).load(), {ayah: 'آية الكرسي'});
 
-    notes.write(ayah, '   \n ');
+    notes.write(ayah, '   \n ').ignore();
     expect(container.read(noteProvider(ayah)), isNull);
     expect(NotesRepositoryImpl(prefs).load(), isEmpty);
   });

@@ -31,7 +31,7 @@ void main() {
             child: Center(
               child: SizedBox.fromSize(
                 size: size,
-                child: MushafPageView(pageNumber: 2, highlightedAyahId: null, onAyahLongPress: pressed.add),
+                child: MushafPageView(pageNumber: 2, highlightedAyahId: null, onAyahOpen: pressed.add),
               ),
             ),
           ),
@@ -52,6 +52,21 @@ void main() {
     await tester.longPressAt(lineCentre(tester, 2)); // first ayah line: 2:1, id 8
     await tester.longPressAt(lineCentre(tester, 10)); // last line: 2:9, id 16
     expect(pressed, [8, 16]);
+  });
+
+  testWidgets('a tap opens an ayah only on its number', (tester) async {
+    final opened = await pumpPage(tester);
+    final left = tester.getTopLeft(find.byType(MushafPageView)).dx;
+    final y = lineCentre(tester, 2).dy;
+    // Along the first ayah line: words, then the number.
+    final hits = <double>[];
+    for (var x = 2.0; x < size.width; x += 4) {
+      final before = opened.length;
+      await tester.tapAt(Offset(left + x, y));
+      if (opened.length > before) hits.add(x);
+    }
+    expect(opened.toSet(), {8});
+    expect(hits.length, lessThan(size.width / 4 / 2));
   });
 
   testWidgets('long-pressing the title or bismillah line does nothing', (tester) async {

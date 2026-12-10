@@ -9,7 +9,7 @@ import '../../../../core/widgets/pull_down_to_close.dart';
 import '../../../notes/presentation/providers/note_photos_providers.dart';
 import '../../../notes/presentation/widgets/notes_list.dart';
 import '../../../onboarding/presentation/onboarding_page.dart';
-import '../../../settings/presentation/widgets/settings_view.dart';
+import '../../../settings/presentation/pages/settings_page.dart';
 import 'juz_list.dart';
 import 'surah_list.dart';
 
@@ -114,46 +114,15 @@ class _NotesTabLabel extends ConsumerWidget {
   }
 }
 
-/// Settings in a sheet that leaves the top of the page visible, with a light
-/// scrim, so a theme change shows on the mushaf at once.
-Future<void> showSettingsSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    barrierColor: Colors.black26,
-    builder: (sheetContext) => DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.62,
-      minChildSize: 0.3,
-      maxChildSize: 1,
-      snap: true,
-      snapSizes: const [0.62],
-      builder: (context, controller) => Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-            child: Row(
-              children: [
-                Text(
-                  AppStrings.settings,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(color: AppPalette.of(context).title),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: SettingsView(
-              controller: controller,
-              onShowIntro: () {
-                final navigator = Navigator.of(context)..pop();
-                navigator.push(MaterialPageRoute<void>(builder: (_) => OnboardingPage(onDone: navigator.pop)));
-              },
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
+/// Settings, on a screen that slides in from the side.
+Future<void> openSettings(BuildContext context) => Navigator.of(context).push(
+  SettingsPage.route(
+    onShowIntro: (context) {
+      final navigator = Navigator.of(context);
+      // Done with the introduction, the reader is back at the mushaf.
+      navigator
+          .pushReplacement(MaterialPageRoute<void>(builder: (_) => OnboardingPage(onDone: navigator.pop)))
+          .ignore();
+    },
+  ),
+);

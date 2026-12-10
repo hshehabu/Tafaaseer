@@ -13,7 +13,15 @@ final highlightsProvider = NotifierProvider<HighlightsController, Map<String, Li
   HighlightsController.new,
 );
 
-String highlightsKey(TafsirEntry entry) => '${entry.source.slug}/${entry.first.key}';
+String highlightsKey(TafsirEntry entry) => _keyAt(entry, entry.first.ayah);
+
+String _keyAt(TafsirEntry entry, int ayah) => '${entry.source.slug}/${entry.first.surah}:$ayah';
+
+/// The highlights of [entry], with those made when a later ayah it covers still had an entry of its own.
+List<Highlight> highlightsOf(Map<String, List<Highlight>> all, TafsirEntry entry) {
+  final found = [for (var a = entry.first.ayah; a <= entry.last.ayah; a++) ?all[_keyAt(entry, a)]];
+  return found.length == 1 ? found.single : [for (final list in found) ...list];
+}
 
 /// Stored as one JSON object under `highlights.v1`, like the notes.
 class HighlightsController extends Notifier<Map<String, List<Highlight>>> {
@@ -37,9 +45,10 @@ class HighlightsController extends Notifier<Map<String, List<Highlight>>> {
 
   void write(TafsirEntry entry, List<Highlight> highlights) {
     final next = {...state};
-    if (highlights.isEmpty) {
-      next.remove(highlightsKey(entry));
-    } else {
+    for (var a = entry.first.ayah; a <= entry.last.ayah; a++) {
+      next.remove(_keyAt(entry, a));
+    }
+    if (highlights.isNotEmpty) {
       next[highlightsKey(entry)] = List.unmodifiable(highlights);
     }
     state = Map.unmodifiable(next);
